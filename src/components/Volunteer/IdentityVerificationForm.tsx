@@ -4,8 +4,8 @@ import { CreditCard, Info, Loader2 } from "lucide-react";
 import { IdentityVerificationFields, type IdentityDetails, type IdentityDetailsErrors } from "../IdVerificationWidget";
 import useAuthFetch from "../hooks/useAuthFetch";
 import { useConfirmAsk } from "../hooks/useConfirm";
-import { isTrustedCheckoutUrl } from "../../utils/verification";
-import type { ProfileProps } from "../../interface/interfaces";
+import { isTrustedCheckoutUrl, verificationCallbackUrl } from "../../utils/verification";
+import { ID_TYPES, type ProfileProps } from "../../interface/interfaces";
 
 type IdentityVerificationFormProps = {
   profile: ProfileProps;
@@ -23,8 +23,7 @@ const validate = (form: IdentityDetails, consent: boolean): FormErrors => {
   const idNumber = form.idNumber?.trim() ?? "";
   if (!idNumber) errors.idNumber = "Enter your ID number.";
   else if (form.idType === "NIN" && !/^\d{11}$/.test(idNumber)) errors.idNumber = "Your NIN should be 11 digits.";
-  else if (!/^[A-Za-z0-9-]{5,20}$/.test(idNumber)) errors.idNumber = "Enter the ID number exactly as it appears on your ID.";
-  if (form.idType === "VOTER_CARD" && !form.dateOfBirth) errors.dateOfBirth = "Enter your date of birth for voter's card checks.";
+  else if (form.idType === "DL" && !/^[A-Z0-9-]{5,20}$/.test(idNumber)) errors.idNumber = "Enter your licence number exactly as it appears on your driver's licence.";
   if (!NAME_PATTERN.test(form.firstname?.trim() ?? "")) errors.firstname = "Enter your first name as it appears on your ID.";
   if (form.middleName?.trim() && !NAME_PATTERN.test(form.middleName.trim())) errors.middleName = "Use letters, spaces, hyphens or apostrophes only.";
   if (!NAME_PATTERN.test(form.lastname?.trim() ?? "")) errors.lastname = "Enter your last name as it appears on your ID.";
@@ -35,7 +34,16 @@ const validate = (form: IdentityDetails, consent: boolean): FormErrors => {
 const readDraft = (): Partial<IdentityDetails> => {
   try {
     const raw = sessionStorage.getItem(DRAFT_KEY);
-    return raw ? (JSON.parse(raw) as Partial<IdentityDetails>) : {};
+    if (!raw) return {};
+    const { idType, firstname, middleName, lastname, photoUrl } = JSON.parse(raw) as Partial<IdentityDetails>;
+    // Drop anything unexpected, including ID types the backend no longer accepts
+    return {
+      ...(idType && (ID_TYPES as readonly string[]).includes(idType) ? { idType } : {}),
+      ...(typeof firstname === "string" ? { firstname } : {}),
+      ...(typeof middleName === "string" ? { middleName } : {}),
+      ...(typeof lastname === "string" ? { lastname } : {}),
+      ...(typeof photoUrl === "string" && photoUrl.startsWith("https://res.cloudinary.com/") ? { photoUrl } : {}),
+    };
   } catch {
     return {};
   }
@@ -52,7 +60,6 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
   const [form, setForm] = useState<IdentityDetails>(() => ({
     idType: "NIN",
     idNumber: "",
-    dateOfBirth: "",
     // Pre-filled from the profile; the user confirms they match their ID
     firstname: profile.firstname ?? "",
     middleName: profile.middleName ?? "",
@@ -73,10 +80,6 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
 
   const handleChange = (patch: Partial<IdentityDetails>) => {
     const next = { ...patch };
-    // Non-NIN IDs are alphanumeric; normalise so "a1234567b" and "A1234567B" are the same
-    if (next.idNumber !== undefined && form.idType !== "NIN" && !("idType" in next)) {
-      next.idNumber = next.idNumber.replace(/[^A-Za-z0-9-]/g, "").slice(0, 20).toUpperCase();
-    }
     setForm((current) => ({ ...current, ...next }));
     setErrors((current) => {
       const cleared = { ...current };
@@ -108,9 +111,10 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
         firstname: form.firstname?.trim(),
         middleName: form.middleName?.trim() || undefined,
         lastname: form.lastname?.trim(),
-        dateOfBirth: form.dateOfBirth || undefined,
         // Optional on the backend; omit it rather than sending an empty string
         individualLogo: form.photoUrl || undefined,
+        // Required: Paystack returns the person here after paying
+        callbackUrl: verificationCallbackUrl("volunteer"),
       });
       if (!isTrustedCheckoutUrl(data?.checkoutUrl)) throw new Error("untrusted checkout url");
       try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* storage unavailable */ }

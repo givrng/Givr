@@ -38,3 +38,12 @@ export function isTrustedCheckoutUrl(value: unknown): value is string {
     return false;
   }
 }
+
+/**
+ * Where the payment provider sends people back after the verification fee (callbackUrl, required by the API).
+ * Built from the site the person is actually on, so staging returns to staging and production to production,
+ * and it lands on the role's own "verification complete" page, which checks the real status.
+ */
+export function verificationCallbackUrl(role: "volunteer" | "organization"): string {
+  return new URL(`/${role}/verification/complete`, window.location.origin).toString();
+}

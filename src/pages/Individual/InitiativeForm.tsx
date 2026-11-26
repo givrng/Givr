@@ -9,34 +9,13 @@ import { ItemNeedsEditor } from "../../components/form/ItemNeedsEditor";
 import { CloudinaryUpload } from "../../components/CloudinaryWidget";
 import useAuthFetch from "../../components/hooks/useAuthFetch";
 import { ITEM_NAME_MAX, ITEM_QUANTITY_MAX, MAX_ITEM_ROWS, parseQuantity, sanitizeItemNeeds, validateItemNeeds } from "../../utils/items";
+import { totalServiceSlots, type InitiativeFields, type ResourceNeed } from "./initiativeFields";
 
 /**
- * Create-initiative form, mapped onto the backend's InitiativeRequestDto (POST /individual/initiative).
+ * Create/edit-initiative form, mapped onto the backend's InitiativeRequestDto
+ * (POST /individual/initiative, PATCH /individual/initiative/{id}).
  * Initiatives are created as drafts and published from the initiatives page, mirroring organization projects.
  */
-
-// A skill/service or physical item the initiative needs; `quantity` is people for services
-type ResourceNeed = { name: string; quantity: number };
-
-type InitiativeFields = {
-  title: string;
-  description: string;
-  category: string;
-  location: location;
-  address: string;
-  startDate: string;
-  endDate: string;
-  applicationDeadline: string;
-  attendanceFrom: string;
-  attendanceTo: string;
-  maxVolunteers: number;
-  requiredSkills: string[];
-  specialRequirements: string;
-  serviceNeeds: ResourceNeed[];
-  itemNeeds: ResourceNeed[];
-  videoUrl: string;
-  flierUrl: string;
-};
 
 type InitiativeErrors = Partial<Record<keyof InitiativeFields | "supportNeeds", string>>;
 
@@ -88,7 +67,7 @@ const todayISO = () => {
 const toResources = (needs: ResourceNeed[]) =>
   sanitizeItemNeeds(needs).map(({ name, quantity }) => ({ resource: name, quantity }));
 
-const validate = (form: InitiativeFields): InitiativeErrors => {
+const validate = (form: InitiativeFields, isEditing: boolean): InitiativeErrors => {
   const errors: InitiativeErrors = {};
   const today = todayISO();
 
@@ -99,11 +78,12 @@ const validate = (form: InitiativeFields): InitiativeErrors => {
   if (!form.address.trim()) errors.address = "Add the address where people should go.";
 
   if (!form.startDate) errors.startDate = "Choose a start date.";
-  else if (form.startDate < today) errors.startDate = "The start date can't be in the past.";
+  // An initiative that has already started can still be edited; only new dates are held to "not in the past"
+  else if (!isEditing && form.startDate < today) errors.startDate = "The start date can't be in the past.";
   if (!form.endDate) errors.endDate = "Choose an end date.";
   else if (form.startDate && form.endDate < form.startDate) errors.endDate = "The end date must be on or after the start date.";
   if (!form.applicationDeadline) errors.applicationDeadline = "Choose when applications close.";
-  else if (form.applicationDeadline < today) errors.applicationDeadline = "The deadline can't be in the past.";
+  else if (!isEditing && form.applicationDeadline < today) errors.applicationDeadline = "The deadline can't be in the past.";
   else if (form.startDate && form.applicationDeadline > form.startDate) errors.applicationDeadline = "Applications should close on or before the start date.";
 
   if (!form.attendanceFrom || !form.attendanceTo) errors.attendanceFrom = "Set the daily start and finish times.";
@@ -111,12 +91,20 @@ const validate = (form: InitiativeFields): InitiativeErrors => {
 
   if (form.maxVolunteers < 1) errors.maxVolunteers = "Enter how many volunteers you can take (at least 1).";
 
-  const serviceError = validateItemNeeds(form.serviceNeeds, { noun: "service", quantityLabel: "a number of people" });
-  if (serviceError) errors.serviceNeeds = serviceError;
-  const itemError = validateItemNeeds(form.itemNeeds);
-  if (itemError) errors.itemNeeds = itemError;
-  if (!serviceError && !itemError && toResources(form.serviceNeeds).length + toResources(form.itemNeeds).length === 0) {
-    errors.supportNeeds = "Add at least one skill/service or item you need.";
+  // Needs can't be changed while editing (see the edit notice), so they're only checked on create
+  if (!isEditing) {
+    const serviceError = validateItemNeeds(form.serviceNeeds, { noun: "service", quantityLabel: "a number of people" });
+    if (serviceError) errors.serviceNeeds = serviceError;
+    const itemError = validateItemNeeds(form.itemNeeds);
+    if (itemError) errors.itemNeeds = itemError;
+    if (!serviceError && !itemError && toResources(form.serviceNeeds).length + toResources(form.itemNeeds).length === 0) {
+      errors.supportNeeds = "Add at least one skill/service or item you need.";
+    }
+    // Each volunteer fills one service slot, so the slots can't add up to more people than the initiative takes
+    const slots = totalServiceSlots(form.serviceNeeds);
+    if (!serviceError && form.maxVolunteers >= 1 && slots > form.maxVolunteers) {
+      errors.serviceNeeds = `You've asked for ${slots} people across skills and services, but only ${form.maxVolunteers} volunteers. Lower the numbers, or raise Maximum volunteers to at least ${slots}.`;
+    }
   }
 
   if (!form.videoUrl) errors.videoUrl = "Add a short video introducing your initiative.";
@@ -125,14 +113,17 @@ const validate = (form: InitiativeFields): InitiativeErrors => {
 
 interface InitiativeFormProps {
   onCancel: () => void;
+  /** Called after a successful create, or save when editing */
   onCreated: () => void;
   /** False until the individual is identity-verified; the backend rejects creation before then */
   canSubmit: boolean;
-  onVerify: () => void;
+  /** Edit an existing initiative instead of creating one */
+  editing?: { id: number; initialValues: InitiativeFields };
 }
 
-export const InitiativeForm: React.FC<InitiativeFormProps> = ({ onCancel, onCreated, canSubmit, onVerify }) => {
-  const [form, setForm] = useState<InitiativeFields>(loadDraft);
+export const InitiativeForm: React.FC<InitiativeFormProps> = ({ onCancel, onCreated, canSubmit, editing }) => {
+  const isEditing = Boolean(editing);
+  const [form, setForm] = useState<InitiativeFields>(() => editing ? editing.initialValues : loadDraft());
   const [errors, setErrors] = useState<InitiativeErrors>({});
   const [notice, setNotice] = useState("");
   const [skillInput, setSkillInput] = useState("");
@@ -141,12 +132,14 @@ export const InitiativeForm: React.FC<InitiativeFormProps> = ({ onCancel, onCrea
   const { API } = useAuthFetch("individual");
 
   useEffect(() => {
+    // Only new initiatives are kept as a local draft; edits start from the saved initiative every time
+    if (isEditing) return;
     try {
       sessionStorage.setItem(DRAFT_KEY, JSON.stringify(form));
     } catch {
       // Storage can be unavailable (e.g. private mode); the form still works without drafts
     }
-  }, [form]);
+  }, [form, isEditing]);
 
   const handleLocationChange = useCallback((nextLocation: location) => {
     setForm((current) => ({ ...current, location: nextLocation }));
@@ -174,7 +167,7 @@ export const InitiativeForm: React.FC<InitiativeFormProps> = ({ onCancel, onCrea
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const nextErrors = validate(form);
+    const nextErrors = validate(form, isEditing);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       setNotice("Please complete the highlighted fields to continue.");
@@ -191,7 +184,7 @@ export const InitiativeForm: React.FC<InitiativeFormProps> = ({ onCancel, onCrea
     setIsSubmitting(true);
     setNotice("");
     try {
-      await API().post("/initiative", {
+      const details = {
         title: form.title.trim(),
         description: form.description.trim(),
         categories: [form.category],
@@ -204,19 +197,29 @@ export const InitiativeForm: React.FC<InitiativeFormProps> = ({ onCancel, onCrea
         attendanceHours: { from: form.attendanceFrom, to: form.attendanceTo },
         requiredSkills: form.requiredSkills,
         specialRequirements: form.specialRequirements.trim(),
+        // No status: the backend always creates initiatives as DRAFT
         projectFlierUrl: form.flierUrl || undefined,
-        status: "DRAFT",
-        initiativeServiceList: toResources(form.serviceNeeds),
-        initiativeItemList: toResources(form.itemNeeds),
+        // Required on update too, or the backend fails; a non-empty URL replaces the current video
         media: { mediaType: "Video", mediaUrl: form.videoUrl },
-      });
-      try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
+      };
+      if (editing) {
+        // The backend appends whatever lists an update sends (and files services as items), so sending the
+        // current needs would duplicate them. Empty lists leave them exactly as they are (verified on dev).
+        await API().patch(`/initiative/${editing.id}`, { ...details, initiativeServiceList: [], initiativeItemList: [] });
+      } else {
+        await API().post("/initiative", {
+          ...details,
+          initiativeServiceList: toResources(form.serviceNeeds),
+          initiativeItemList: toResources(form.itemNeeds),
+        });
+        try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
+      }
       onCreated();
     } catch (error) {
       const status = axios.isAxiosError(error) ? error.response?.status : undefined;
       const message = axios.isAxiosError(error) ? (error.response?.data as { message?: unknown } | undefined)?.message : undefined;
-      if (status === 403 || status === 404) setNotice("Your identity verification isn't complete yet, so this initiative can't be saved. Your draft is kept on this device.");
-      else setNotice(typeof message === "string" ? message : "We couldn't save your initiative. Please check the details and try again.");
+      if (!editing && (status === 403 || status === 404)) setNotice("Your identity verification isn't complete yet, so this initiative can't be saved. Your draft is kept on this device.");
+      else setNotice(typeof message === "string" ? message : editing ? "We couldn't save your changes. Please try again." : "We couldn't save your initiative. Please check the details and try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -326,8 +329,16 @@ export const InitiativeForm: React.FC<InitiativeFormProps> = ({ onCancel, onCrea
               <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-[#8A8D98]">people</span>
             </div>
             {fieldError("maxVolunteers")}
+            {!isEditing && totalServiceSlots(form.serviceNeeds) > 0 && !errors.maxVolunteers && (
+              <p className={`mt-1 text-xs ${form.maxVolunteers >= 1 && totalServiceSlots(form.serviceNeeds) > form.maxVolunteers ? "text-red-600" : "text-[#8A8D98]"}`}>
+                {totalServiceSlots(form.serviceNeeds)} of {form.maxVolunteers || "?"} volunteers assigned to skills and services
+              </p>
+            )}
           </div>
 
+          {isEditing ? (
+            <ReadOnlyNeeds services={form.serviceNeeds} items={form.itemNeeds} />
+          ) : <>
           <div>
             <div className="mb-3 flex items-center gap-3">
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EAF2FE] text-[#1A73E8]"><HandHeart size={18} /></span>
@@ -364,6 +375,7 @@ export const InitiativeForm: React.FC<InitiativeFormProps> = ({ onCancel, onCrea
               onChange={(itemNeeds) => updateSupportNeeds("itemNeeds", itemNeeds)}
             />
           </div>
+          </>}
 
           <div className="mt-6 border-t border-[#E7EAEE] pt-5">
             <label className={labelClassName} htmlFor="initiative-skill">Skills volunteers should have <span className="font-normal text-[#8A8D98]">(optional)</span></label>
@@ -429,22 +441,42 @@ export const InitiativeForm: React.FC<InitiativeFormProps> = ({ onCancel, onCrea
       <footer className="shrink-0 border-t border-[#E7EAEE] bg-[#FAFCFD] px-5 py-4 sm:px-8">
         {/* Success closes the modal, so any notice shown here is a problem to fix */}
         {notice && <p role="alert" className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{notice}</p>}
+        {/* The modal swaps this form for a verify gate once it knows the user isn't verified,
+            so here canSubmit is only false while the status is loading: don't claim they're unverified */}
         {!canSubmit && (
-          <p className="mb-3 rounded-md bg-[#FFF7DF] px-3 py-2 text-sm text-[#805B00]">
-            You can prepare your initiative now, but you need to verify your identity before you can submit it.{" "}
-            <button type="button" onClick={onVerify} className="font-semibold underline">Verify now</button>
+          <p role="status" className="mb-3 flex items-center gap-2 rounded-md bg-[#F3F6FA] px-3 py-2 text-sm text-[#676879]">
+            <Loader2 size={14} className="animate-spin" aria-hidden /> Checking your verification status…
           </p>
         )}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
-          <p className="text-xs text-[#8A8D98] sm:mr-auto">Saved as a draft. Publish it from My initiatives when you're ready.</p>
+          <p className="text-xs text-[#8A8D98] sm:mr-auto">{isEditing ? "Your changes are saved to the draft." : "Saved as a draft and sent for review. We'll email you when it's approved, then you can publish it."}</p>
           <button type="button" onClick={onCancel} className="rounded-md border border-[#C3C6D4] bg-white px-4 py-2.5 text-sm font-semibold text-[#323338] transition hover:bg-[#F8FAFC]">
             Cancel
           </button>
           <button type="submit" disabled={isSubmitting || !canSubmit} className="flex items-center justify-center gap-2 rounded-md bg-[#1A73E8] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#155FC0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1A73E8]/40 disabled:cursor-not-allowed disabled:opacity-60">
-            {isSubmitting ? <><Loader2 size={16} className="animate-spin" /> Submitting…</> : <><Send size={16} /> Submit</>}
+            {isSubmitting ? <><Loader2 size={16} className="animate-spin" /> {isEditing ? "Saving…" : "Submitting…"}</> : <><Send size={16} /> {isEditing ? "Save changes" : "Submit"}</>}
           </button>
         </div>
       </footer>
     </form>
   );
 };
+
+/** While editing, needs are shown but locked: the backend can't update them correctly yet */
+const ReadOnlyNeeds: React.FC<{ services: ResourceNeed[]; items: ResourceNeed[] }> = ({ services, items }) => (
+  <div className="rounded-lg border border-[#E7EAEE] bg-[#F8FAFC] p-4">
+    <h3 className="font-semibold">Skills, services and items</h3>
+    <p className="mt-1 text-xs leading-5 text-[#676879]">
+      These can't be changed after an initiative is created yet. If you need different support, create a new initiative.
+    </p>
+    <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="What this initiative needs">
+      {services.map((need, index) => (
+        <li key={`s-${index}`} className="rounded-full bg-[#EAF2FE] px-2.5 py-1 text-xs font-medium capitalize text-[#1A73E8]">{need.name} · {need.quantity} {need.quantity === 1 ? "person" : "people"}</li>
+      ))}
+      {items.map((need, index) => (
+        <li key={`i-${index}`} className="rounded-full bg-[#E8F5EC] px-2.5 py-1 text-xs font-medium capitalize text-[#287D3C]">{need.name} × {need.quantity}</li>
+      ))}
+      {services.length + items.length === 0 && <li className="text-xs text-[#8A8D98]">No skills, services or items listed.</li>}
+    </ul>
+  </div>
+);

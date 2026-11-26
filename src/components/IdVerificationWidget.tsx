@@ -1,7 +1,7 @@
 import { CheckCircle2, ShieldCheck, X } from "lucide-react";
 import React, { useEffect, useId } from "react";
 import { CloudinaryUpload } from "./CloudinaryWidget";
-import type { IdType, OrganizationProps } from "../interface/interfaces";
+import { ID_TYPES, type IdType, type OrganizationProps } from "../interface/interfaces";
 import { IDCardInput } from "./IDCardInput";
 import type { UploaderRole } from "./hooks/useMediaUpload";
 
@@ -9,7 +9,6 @@ import type { UploaderRole } from "./hooks/useMediaUpload";
 export type IdentityDetails = {
   idType?: IdType;
   idNumber?: string;
-  dateOfBirth?: string;
   firstname?: string;
   middleName?: string;
   lastname?: string;
@@ -55,14 +54,14 @@ export const IdentityVerificationFields = ({
 }: IdentityVerificationFieldsProps) => {
   const errorIdPrefix = useId();
 
-  const handleIdChange = (e: React.ChangeEvent<HTMLInputElement>, key: "contactVerification" | "dateOfBirth") => {
-    if (key === "dateOfBirth") {
-      onChange({ dateOfBirth: e.target.value });
-      return;
-    }
-    // NINs are numeric and exactly 11 digits
+  // NINs are exactly 11 digits; licence numbers are letters and digits, compared case-insensitively
+  const handleIdChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
-    onChange({ idNumber: value.idType === "NIN" ? raw.replace(/\D/g, "").slice(0, 11) : raw });
+    onChange({
+      idNumber: value.idType === "DL"
+        ? raw.replace(/[^A-Za-z0-9-]/g, "").slice(0, 20).toUpperCase()
+        : raw.replace(/\D/g, "").slice(0, 11),
+    });
   };
 
   return (
@@ -80,10 +79,10 @@ export const IdentityVerificationFields = ({
             disabled={disabled}
             idType={value.idType}
             value={value.idNumber ?? ""}
-            dobValue={value.dateOfBirth ?? ""}
+            invalid={Boolean(errors.idNumber)}
+            describedBy={errors.idNumber ? `${errorIdPrefix}-id` : undefined}
           />
-          <FieldError message={errors.idNumber} />
-          <FieldError message={errors.dateOfBirth} />
+          <FieldError id={`${errorIdPrefix}-id`} message={errors.idNumber} />
         </div>
 
         <div className="space-y-4">
@@ -184,12 +183,13 @@ type IdentityVerificationWidgetProps = {
 
 /** Organization contact-person verification: maps the shared fields onto OrganizationProps */
 export const IdentityVerificationWidget = ({ formData, setForm, disabled = false }: IdentityVerificationWidgetProps) => {
-  // Default the ID type when the form opens
+  // Default the ID type when the form opens, keeping a valid saved choice (older drafts may hold retired types)
   useEffect(() => {
-    setForm(prev => ({
-      ...prev,
-      contactVerification: { ...prev.contactVerification, idType: "DL" },
-    }));
+    setForm(prev => {
+      const current = prev.contactVerification?.idType;
+      const idType: IdType = current && (ID_TYPES as readonly string[]).includes(current) ? current : "NIN";
+      return { ...prev, contactVerification: { ...prev.contactVerification, idType } };
+    });
   }, [setForm]);
 
   const handleChange = (patch: Partial<IdentityDetails>) => {
@@ -197,7 +197,6 @@ export const IdentityVerificationWidget = ({ formData, setForm, disabled = false
       ...prev,
       ...("firstname" in patch ? { contactFirstname: patch.firstname } : {}),
       ...("lastname" in patch ? { contactLastname: patch.lastname } : {}),
-      ...("dateOfBirth" in patch ? { dateOfBirth: patch.dateOfBirth } : {}),
       contactVerification: {
         ...prev.contactVerification,
         ...("idType" in patch ? { idType: patch.idType } : {}),
@@ -215,7 +214,6 @@ export const IdentityVerificationWidget = ({ formData, setForm, disabled = false
       value={{
         idType: formData.contactVerification?.idType,
         idNumber: formData.contactVerification?.idNumber,
-        dateOfBirth: formData.dateOfBirth,
         firstname: formData.contactFirstname,
         lastname: formData.contactLastname,
         photoUrl: formData.contactVerification?.usrImgUrl,

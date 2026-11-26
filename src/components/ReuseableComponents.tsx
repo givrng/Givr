@@ -10,6 +10,11 @@ import ProjectDetailsModal from "./ProjectModalDetails";
 import { Download, LucideShare2, Users, ZoomIn } from "lucide-react";
 import  { useShareModal } from "./shareModal";
 import { useApplicationForm } from "./Volunteer/ApplicationForm";
+import { creatorIndividualName, isIndividualLed, projectOrganization, projectParticipantCount } from "../interface/interfaces";
+import { ListingTypeTag } from "./ListingTypeTag";
+import { eligibilityMessage, getInitiativeEligibility } from "../utils/initiativeEligibility";
+import { VERIFY_IDENTITY_PATH } from "../utils/verification";
+import { Link } from "react-router-dom";
 import { useImageViewer } from "./hooks/useImageViewer";
 import { downloadFile } from "../utils/fileDownload";
 import { formatDisplayDate, toISODateInput } from "../utils/date";
@@ -284,13 +289,15 @@ export const OrganizationCard: React.FC<OrganizationComponentProps> = (orgCompon
 }
 
 /**Displays details of a project */
-export const ProjectCard:React.FC<ProjectComponentProps> = ({ id, title, organization, specialRequirements,applicationDeadline,description,categories, attendanceHours, location,address,requiredSkills, maxVolunteers, startDate, endDate,status, totalApplicants, superVolunteer, manage=false, applied=false, isOrganization=false, isDraft=false, onEdit, onDelete, onPublish, projectFlierUrl, projectCardUrl, rating, broadcastEnabled, createdAt, updatedAt, type})=>{
+export const ProjectCard:React.FC<ProjectComponentProps> = ({ id, title, organization, specialRequirements,applicationDeadline,description,categories, attendanceHours, location,address,requiredSkills, maxVolunteers, startDate, endDate,status, totalApplicants, totalParticipants, creator, reviewStatus, superVolunteer, manage=false, applied=false, isOrganization=false, isDraft=false, onEdit, onDelete, onPublish, projectFlierUrl, projectCardUrl, rating, broadcastEnabled, createdAt, updatedAt, type})=>{
 
   const [displayForm, setDisplayForm] = useState(false)
-  const {modal, DisplayModal} = useModal()
+  const {modal, DisplayModal, close: closeModal} = useModal()
   const [isEditing, setIsEditing] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const {API} = useAuthFetch(isOrganization? "organization": "volunteer")
+  const {API: individualAPI} = useAuthFetch("individual")
+  const isInitiative = isIndividualLed(type)
   const {openImage, ImageViewerModal} = useImageViewer()
 
   const project:ProjectProps = {
@@ -299,7 +306,7 @@ export const ProjectCard:React.FC<ProjectComponentProps> = ({ id, title, organiz
     specialRequirements,applicationDeadline,
     description,categories, attendanceHours, 
     location,address,requiredSkills, maxVolunteers, 
-    startDate, endDate,status, totalApplicants, 
+    startDate, endDate,status, totalApplicants, totalParticipants, creator, reviewStatus,
     superVolunteer, projectFlierUrl, projectCardUrl,
     rating, broadcastEnabled, createdAt, updatedAt, type
   }
@@ -308,7 +315,7 @@ export const ProjectCard:React.FC<ProjectComponentProps> = ({ id, title, organiz
   const {alertMessage, AlertDialog} = useAlert({isOrg: isOrganization})
   // Makes request to backend to get organization information
   const handleView = ()=>{
-    modal(<ProjectDetailsModal project={project}/>)
+    modal(<ProjectDetailsModal project={project} checkEligibility={!isOrganization}/>)
 
   }
   // const {state, lga} = location
@@ -357,13 +364,31 @@ export const ProjectCard:React.FC<ProjectComponentProps> = ({ id, title, organiz
 
   const {openApplicationForm, ApplicationModal} = useApplicationForm()
   
-  const handleApply = ()=>{
+  const handleApply = async ()=>{
+    // Initiatives: check verification and ownership before the form, not after it's been filled in
+    if(isInitiative){
+      setIsLoading(true)
+      const eligibility = await getInitiativeEligibility({ volunteer: API(), individual: individualAPI() }, id)
+      setIsLoading(false)
+      const notice = eligibilityMessage(eligibility)
+      if(notice){
+        modal(<div role="alertdialog" aria-labelledby={`apply-blocked-${id}`} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+          <h2 id={`apply-blocked-${id}`} className="text-lg font-bold text-gray-900">{notice.title}</h2>
+          <p className="mt-2 text-sm leading-relaxed text-gray-600">{notice.body}</p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="secondary" onClick={closeModal}>Close</Button>
+            {notice.canVerify && <Link to={VERIFY_IDENTITY_PATH} onClick={closeModal} className="rounded-lg bg-[#1A73E8] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Verify my identity</Link>}
+          </div>
+        </div>)
+        return
+      }
+    }
     setDisplayForm(true)
 
     openApplicationForm({
       onCancel: ()=>setDisplayForm(false),
       projectId: id,
-      organization: organization?.name,
+      organization: projectOrganization({ creator, organization })?.name || creatorIndividualName({ creator }) || undefined,
       projectType: type
     })
   }
@@ -382,9 +407,16 @@ export const ProjectCard:React.FC<ProjectComponentProps> = ({ id, title, organiz
   const volunteersLabel = maxVolunteers != null && maxVolunteers > 0
     ? `${pluralize(maxVolunteers, "volunteer")} needed`
     : "Volunteers needed: -";
-  const applicantsLabel = pluralize(totalApplicants ?? 0, "application");
+  const participantsLabel = pluralize(projectParticipantCount({ totalParticipants, totalApplicants }), "participant");
+  const creatorOrganization = projectOrganization({ creator, organization })
+  const creatorName = creatorOrganization?.name || creatorIndividualName({ creator })
 
-  return <div className="relative flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition-all duration-300 hover:shadow-lg hover:border-blue-200 w-full">
+  // Individual-led initiatives get their own look so they're recognisable at a glance in mixed lists
+  const cardTone = isInitiative && !isOrganization
+    ? "border-violet-200 bg-gradient-to-b from-violet-50/70 to-white hover:border-violet-300"
+    : "border-gray-200 bg-white hover:border-blue-200"
+  return <div className={`relative flex flex-col overflow-hidden rounded-2xl border shadow-sm transition-all duration-300 hover:shadow-lg w-full ${cardTone}`}>
+    {isInitiative && !isOrganization && <div className="h-1.5 w-full bg-violet-500" aria-hidden="true" />}
     {isLoading && <PageLoader/>}
     {isEditing?<CreateProject onClose={closeEditing} projectData={projectData} isCreating={false} onSuccessfulEdit={onEdit}/>:<>
       {isDraft&&<button
@@ -435,14 +467,10 @@ export const ProjectCard:React.FC<ProjectComponentProps> = ({ id, title, organiz
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <h3 className="line-clamp-2 text-base font-bold leading-snug text-gray-900">{title || "—"}</h3>
-            {!isOrganization && <p className="mt-0.5 truncate text-sm font-medium text-gray-500">{organization?.name || "—"}</p>}
+            {!isOrganization && <p className="mt-0.5 truncate text-sm font-medium text-gray-500">{creatorName || (isInitiative ? "Verified individual" : "—")}</p>}
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {type === "Initiative" && (
-              <span className="rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-violet-700 ring-1 ring-violet-200" title="Led by a verified individual">
-                Initiative
-              </span>
-            )}
+            {!isOrganization && <ListingTypeTag type={type} />}
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${statusStyles[status] || statusStyles.DRAFT}`}>
               {status || "—"}
             </span>
@@ -475,7 +503,7 @@ export const ProjectCard:React.FC<ProjectComponentProps> = ({ id, title, organiz
           </span>
           <span className="inline-flex items-center gap-1.5">
             <Users className="h-4 w-4 shrink-0 text-gray-400" />
-            <span className="min-w-0 truncate">{applicantsLabel}</span>
+            <span className="min-w-0 truncate">{participantsLabel}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <GroupIcon className="h-4 w-4 shrink-0 text-gray-400" />
@@ -500,7 +528,7 @@ export const ProjectCard:React.FC<ProjectComponentProps> = ({ id, title, organiz
           <Button variant="outline" className="w-full" onClick={handleView}>View Details</Button>
           {!isOrganization ? (
             !applied ? (
-              <Button variant="primary" className="w-full" onClick={handleApply}>Apply Now</Button>
+              <Button variant="primary" className="w-full" onClick={() => { void handleApply() }}>Apply Now</Button>
             ) : (
               <Button variant="disabled" className="w-full">Applied</Button>
             )

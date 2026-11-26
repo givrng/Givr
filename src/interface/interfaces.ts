@@ -78,7 +78,10 @@ export interface location{
 export interface ProjectProps{
   id: number;
   title: string;
+  /** Older responses; current ones carry the organization in creator.organization (read via projectOrganization) */
   organization?:OrganizationProps;
+  /** ProjectResponseDto.creator: organization for projects, individual for initiatives */
+  creator?: ProjectCreator | null;
   status: "OPEN" | "ONGOING" | "COMPLETED"| "DRAFT";
   startDate: string;
   endDate:string;
@@ -87,7 +90,11 @@ export interface ProjectProps{
     to:string;
   };
   location: location;
-  totalApplicants: number;
+  /** Renamed totalParticipants by the API; read via projectParticipantCount */
+  totalApplicants?: number;
+  totalParticipants?: number;
+  /** Admin review of an initiative (null on listings created before reviews existed) */
+  reviewStatus?: ReviewStatus | null;
   maxVolunteers: number;
   categories: string[];
   superVolunteer?:string;
@@ -102,11 +109,46 @@ export interface ProjectProps{
   rating?:number;
   projectFlierUrl?: string;
   projectCardUrl?: string;
-  // "Initiative" for individual-led initiatives, which share the project shape
+  // Who created the listing: "Individual" for initiatives (which share the project shape), "Organization" for projects
   type?: ProjectType;
   }
 
-export type ProjectType = "Project" | "Initiative";
+/**
+ * ProjectResponseDto.type. The API renamed "Project"/"Initiative" to "Organization"/"Individual";
+ * the old values are still accepted so cached responses and older deployments keep working.
+ */
+export type ProjectType = "Organization" | "Individual" | "Project" | "Initiative";
+
+/** True for listings created by an individual (initiatives), whichever name the API uses */
+export const isIndividualLed = (type?: string | null) => type === "Individual" || type === "Initiative";
+
+export type ReviewStatus = "Approved" | "Rejected" | "Pending";
+
+/** The public face of an initiative's creator (VolunteerDto). Contact fields exist in the API but are never shown */
+export interface CreatorIndividual {
+  volunteerId?: string;
+  firstname?: string | null;
+  middleName?: string | null;
+  lastname?: string | null;
+  profileUrl?: string | null;
+}
+
+export interface ProjectCreator {
+  organization?: OrganizationProps | null;
+  individual?: CreatorIndividual | null;
+}
+
+/** The organization behind a project, from the current (creator) or older (organization) response shape */
+export const projectOrganization = (project: Pick<ProjectProps, "creator" | "organization">) =>
+  project.creator?.organization ?? project.organization ?? undefined;
+
+/** Name of the individual who created an initiative, or "" when unknown */
+export const creatorIndividualName = (project: Pick<ProjectProps, "creator">) =>
+  [project.creator?.individual?.firstname, project.creator?.individual?.lastname].map((part) => part?.trim()).filter(Boolean).join(" ");
+
+/** Participant count: totalParticipants now, totalApplicants in older responses */
+export const projectParticipantCount = (project: Pick<ProjectProps, "totalParticipants" | "totalApplicants">) =>
+  project.totalParticipants ?? project.totalApplicants ?? 0;
 
 /** A service or item an initiative needs (InitiativeResourceDto); quantity is people for services */
 export interface InitiativeResource{
@@ -163,7 +205,9 @@ export interface ProjectComponentProps extends ProjectProps{
   onEdit?:(prj:ProjectProps)=>void;
   onPublish?:(projectId:number, title:string)=>void;
 }
-export type IdType =  "DL"|"NIN"|"VOTER_CARD"|"PASSPORT"
+// The only ID types the backend accepts (VolunteerVerificationDto / ContactVerification enum)
+export const ID_TYPES = ["NIN", "DL"] as const;
+export type IdType = typeof ID_TYPES[number];
 export type VerificationStatus =  "VERIFIED" | "UNVERIFIED"| "PENDING";
 // Full set returned for volunteer/individual accounts (VolunteerProfile.verificationStatus); null until started
 export type IndividualVerificationStatus = VerificationStatus | "AUTOMATIC_VERIFICATION_FAILED" | "AUTOMATIC_VERIFICATION_SUCCEEDED" | "AUTOMATIC_VERIFICATION_PENDING";
@@ -317,7 +361,8 @@ export interface FormDataProps{
 
 export interface VolunteerProjectApplicationProps{
   id?:number;
-  volunteer?:number;
+  /** ProjectAppliedDto.volunteer is a string in the spec */
+  volunteer?:number | string;
   project?:number;
   status:'APPLIED'|"APPROVED"|"REJECTED";
   title?:string;
@@ -353,6 +398,10 @@ export interface ProjectApplicationProps{
 }
 
 export interface VolunteerApplicationProps{
+  /** VolunteerApplicationDto.applicationId, which accept/reject expect (string in the spec, holding a number) */
+  applicationId?: string | number | null;
+  /** Older responses' name for applicationId */
+  id?: number | null;
   firstname:string;
   lastname:string;
   skills:string[];
@@ -437,7 +486,21 @@ export interface IndividualInitiativeProps {
   maxVolunteers?: number;
   items?: InitiativeResource[];
   services?: InitiativeResource[];
-  media?: { mediaType: "Video"; mediaUrl: string };
+  /** mediaUrl comes back null from the list endpoint; /volunteer/initiative/{id}/resources has it */
+  media?: { mediaType: "Video"; mediaUrl: string | null };
+  // The rest of InitiativeResponseDto, used to prefill the edit form
+  categories?: string[];
+  location?: location;
+  address?: string;
+  applicationDeadline?: string;
+  attendanceHours?: { from?: string; to?: string };
+  requiredSkills?: string[];
+  specialRequirements?: string;
+  projectFlierUrl?: string | null;
+  type?: ProjectType;
+  reviewStatus?: ReviewStatus | null;
+  totalParticipants?: number;
+  creator?: ProjectCreator | null;
 }
 
 export type IndividualDonationStatus = "Pending_acceptance" | "Promised_Accepted" | "Promise_Fulfilled" | "Promise_Rejected";
@@ -445,14 +508,28 @@ export type IndividualDonationStatus = "Pending_acceptance" | "Promised_Accepted
 export interface IndividualDonationProps {
   id: string;
   itemName: string;
-  initiative?: Pick<IndividualInitiativeProps, "id" | "title">;
+  /** MinimalInitiativeDto now ({initiativeId, title, createdAt}); older responses sent the full initiative with `id` */
+  initiative?: { initiativeId?: number; id?: number; title?: string; createdAt?: string } | null;
   status: IndividualDonationStatus;
   quantityDonated: number;
-  /** Donor's photo. Announced by the backend; not yet in the dev OpenAPI spec */
-  profileUrl?: string;
+  /** DonationDto.donor (VolunteerDto): who pledged. Contact details are only shown once the pledge is accepted */
+  donor?: DonationDonor | null;
+}
+
+export interface DonationDonor {
+  volunteerId?: string;
+  firstname?: string | null;
+  middleName?: string | null;
+  lastname?: string | null;
+  phoneNumber?: string | null;
+  email?: string | null;
 }
 
 export interface IndividualApplicationProps {
+  /** VolunteerApplicationDto.applicationId: what accept/reject take. A string in the spec, holding a number */
+  applicationId?: string | number | null;
+  /** Older responses' name for applicationId. (projectApplied.id is the initiative's id, never the application's) */
+  id?: number | null;
   firstname: string;
   lastname: string;
   skills: string[];
@@ -463,7 +540,10 @@ export interface IndividualApplicationProps {
   additionalInfo?: string;
   profileUrl?: string;
   projectApplied: {
+    /** The initiative applied to, not the application */
     id: number;
+    /** Applicant's user id */
+    volunteer?: string;
     status: "APPLIED" | "APPROVED" | "REJECTED";
     title: string;
     appliedAt: string;
@@ -637,3 +717,14 @@ export interface CertificateVerificationResponse {
   volunteerLastName: string;
   volunteerMiddleName: string;
 }
+
+/**
+ * The numeric id accept/reject expect, from applicationId (current) or id (older responses).
+ * Null when neither is a usable number: never fall back to projectApplied.id, which identifies the project.
+ */
+export const applicationIdOf = (application: { applicationId?: string | number | null; id?: number | null }): number | null => {
+  const raw = application.applicationId ?? application.id;
+  if (raw == null || raw === "") return null;
+  const value = typeof raw === "number" ? raw : Number(raw);
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
+};

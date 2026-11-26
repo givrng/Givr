@@ -1,12 +1,21 @@
 import axios from "axios";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, ArrowRight, BadgeCheck, BriefcaseBusiness, Clock3, CreditCard, Fingerprint, HandHeart, Inbox, LockKeyhole, Plus, ShieldCheck, Trash2, UserRound, UsersRound } from "lucide-react";
-import { Outlet, useNavigate } from "react-router-dom";
+import { AlertTriangle, ArrowLeft, ArrowRight, BadgeCheck, BriefcaseBusiness, Clock3, CreditCard, Fingerprint, HandHeart, Inbox, LockKeyhole, Pencil, Plus, ShieldCheck, Trash2, UserRound, UsersRound } from "lucide-react";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { draftReviewState, publishInitiative, readPublishedParam } from "./initiativePublishing";
+import { PublishReturnNotice } from "./PublishReturnNotice";
+import { fetchPaymentFees, formatNaira } from "../../utils/paymentFees";
+import { projectParticipantCount } from "../../interface/interfaces";
 import { DashboardHeader } from "../../components/dashboardHeader";
 import useAuthFetch from "../../components/hooks/useAuthFetch";
 import { useConfirmAsk } from "../../components/hooks/useConfirm";
 import { getVerificationState, VERIFY_IDENTITY_PATH } from "../../utils/verification";
-import type { IndividualApplicationProps, IndividualDonationProps, IndividualDonationStatus, IndividualInitiativeProps, IndividualParticipationProps, PagedResponse, ParticipationStatus } from "../../interface/interfaces";
+import { MyPledgesList } from "./MyPledgesList";
+import { EDITABLE_STATUSES } from "./CreateInitiativeModal";
+import { Modal } from "../../components/hooks/useModal";
+import ProjectDetailsModal from "../../components/ProjectModalDetails";
+import { applicationIdOf } from "../../interface/interfaces";
+import type { IndividualApplicationProps, IndividualDonationProps, IndividualDonationStatus, IndividualInitiativeProps, IndividualParticipationProps, PagedResponse, ParticipationStatus, ProjectProps } from "../../interface/interfaces";
 
 const tabs = ["Overview", "My initiatives", "Applications", "Participants", "Contributions"] as const;
 type DashboardTab = typeof tabs[number];
@@ -36,8 +45,17 @@ const DELETABLE_STATUSES = new Set(["DRAFT", "OPEN"]);
 export interface InitiativesOutletContext {
   verificationStatus: string | null;
   verificationLoaded: boolean;
+  /** Also called after an edit is saved */
   onInitiativeCreated: () => void;
+  /** The initiatives already loaded, so the edit form can open without another request */
+  initiatives: IndividualInitiativeProps[];
 }
+
+/** Donor contact details are shown only for pledges the creator has accepted */
+const CONTACT_VISIBLE = new Set<IndividualDonationStatus>(["Promised_Accepted", "Promise_Fulfilled"]);
+
+const donorName = (donation: IndividualDonationProps) =>
+  [donation.donor?.firstname, donation.donor?.lastname].map((part) => part?.trim()).filter(Boolean).join(" ");
 
 const donationStatusLabel: Record<IndividualDonationStatus, string> = {
   Pending_acceptance: "Pending acceptance",
@@ -46,14 +64,27 @@ const donationStatusLabel: Record<IndividualDonationStatus, string> = {
   Promise_Rejected: "Rejected",
 };
 
+// Several people can apply to one initiative, so the initiative id alone isn't a unique key
+const applicationKey = (application: IndividualApplicationProps) => {
+  const id = applicationIdOf(application);
+  return id != null ? `app-${id}` : `app-${application.projectApplied.id}-${application.projectApplied.volunteer ?? application.firstname}-${application.projectApplied.appliedAt}`;
+};
+
 const formatDate = (dateValue: string) => {
   const date = new Date(dateValue);
   return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleDateString();
 };
 
 export const IndividualDashboardPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<DashboardTab>("Overview");
+  const routeLocation = useLocation();
+  // Back from Paystack after paying a publishing fee: open My initiatives and confirm the outcome there
+  const [publishReturnId, setPublishReturnId] = useState<number | null>(() => readPublishedParam(routeLocation.search));
+  const [activeTab, setActiveTab] = useState<DashboardTab>(() => readPublishedParam(routeLocation.search) != null ? "My initiatives" : "Overview");
+  // Contributions has two sides: pledges received for my initiatives, and pledges I've made to others
+  const [contributionView, setContributionView] = useState<"received" | "given">("received");
   const [initiatives, setInitiatives] = useState<IndividualInitiativeProps[]>([]);
+  // The initiative open in the "View" details modal
+  const [viewingInitiative, setViewingInitiative] = useState<IndividualInitiativeProps | null>(null);
   const [initiativeTotal, setInitiativeTotal] = useState(0);
   const [initiativePage, setInitiativePage] = useState(0);
   const [initiativeTotalPages, setInitiativeTotalPages] = useState(0);
@@ -197,7 +228,44 @@ export const IndividualDashboardPage: React.FC = () => {
     if (activeTab === "Participants") void loadParticipants();
   }, [activeTab, hasIndividualAccess, loadApplications, loadParticipants]);
 
-  const updateInitiativeStatus = async (initiative: IndividualInitiativeProps, action: "publish" | "completed") => {
+  // Only approved drafts can be published. Free while the creator has a free publish left; otherwise Paystack
+  const handlePublish = async (initiative: IndividualInitiativeProps) => {
+    if (initiative.status !== "DRAFT" || draftReviewState(initiative) !== "approved") return;
+    // Show the real fee when we can read it; the wording still works without it
+    const fee = formatNaira((await fetchPaymentFees(individualApi))?.initiativeCreationFee);
+    const feeText = fee ? `a ${fee} publishing fee` : "a publishing fee";
+    const confirmed = await confirmAsk({
+      question: `Publish "${initiative.title}"? It will be visible to volunteers straight away. Your first published initiative is free. If you've already used it, you'll pay ${feeText} on Paystack first.`,
+      trueAnswer: "Publish",
+      falseAnswer: "Cancel",
+    });
+    if (!confirmed) return;
+    setPendingAction(`initiative-${initiative.id}`);
+    setActionError("");
+    try {
+      const result = await publishInitiative(individualApi, initiative.id);
+      if (result.kind === "payment_required") {
+        const pay = await confirmAsk({
+          question: `You've used your free publish, so publishing this initiative costs ${fee ?? "a publishing fee"}. You'll pay securely on Paystack, then come back here. Continue to payment?`,
+          trueAnswer: "Continue to Paystack",
+          falseAnswer: "Not now",
+        });
+        if (pay) window.location.assign(result.checkoutUrl);
+        return;
+      }
+      if (result.kind === "payment_link_missing") {
+        setActionError("This initiative needs a publishing fee, but we couldn't open the payment page. Please try again later or contact support.");
+        return;
+      }
+      await loadInitiatives(initiativePage);
+    } catch (error) {
+      setActionError(getErrorMessage(error, "Could not publish the initiative."));
+    } finally {
+      setPendingAction("");
+    }
+  };
+
+  const updateInitiativeStatus = async (initiative: IndividualInitiativeProps, action: "completed") => {
     setPendingAction(`initiative-${initiative.id}`);
     setActionError("");
     try {
@@ -262,7 +330,12 @@ export const IndividualDashboardPage: React.FC = () => {
     });
     if (!confirmed) return;
 
-    const id = application.projectApplied.id;
+    // accept/reject take the applicationId. projectApplied.id is the initiative, so never fall back to it
+    const id = applicationIdOf(application);
+    if (id == null) {
+      setActionError("This application can't be reviewed right now. Please refresh and try again later.");
+      return;
+    }
     setPendingAction(`application-${id}`);
     setActionError("");
     try {
@@ -314,7 +387,7 @@ export const IndividualDashboardPage: React.FC = () => {
     return [...groups.entries()];
   }, [participants]);
 
-  const totalSupporters = initiatives.reduce((total, initiative) => total + (initiative.totalApplicants ?? 0), 0);
+  const totalSupporters = initiatives.reduce((total, initiative) => total + projectParticipantCount(initiative), 0);
   const totalItemsDonated = donations.reduce((total, donation) => total + donation.quantityDonated, 0);
 
   return (
@@ -408,6 +481,20 @@ export const IndividualDashboardPage: React.FC = () => {
         )}
         {verificationError && <p role="alert" className="mt-4 text-sm text-red-700">{verificationError}</p>}
         {actionError && <p role="alert" className="mt-4 rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">{actionError}</p>}
+        {publishReturnId != null && (
+          <div className="mt-4">
+            <PublishReturnNotice
+              api={individualApi}
+              initiativeId={publishReturnId}
+              onPublished={() => void loadInitiatives(0)}
+              onDismiss={() => {
+                setPublishReturnId(null);
+                // Drop ?published= so a refresh doesn't re-run the check
+                navigate("/individual", { replace: true });
+              }}
+            />
+          </div>
+        )}
 
         <nav className="mt-7 flex gap-1 overflow-x-auto border-b border-[#DDE3E8]" aria-label="Individual dashboard sections">
           {tabs.map((tab) => (
@@ -491,10 +578,12 @@ export const IndividualDashboardPage: React.FC = () => {
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="font-semibold">{initiative.title}</h3>
                           <span className="rounded-full bg-[#F3FAFA] px-2.5 py-1 text-xs font-medium text-[#676879]">{initiative.status}</span>
+                          {initiative.status === "DRAFT" && <ReviewBadge initiative={initiative} />}
                         </div>
+                        {initiative.status === "DRAFT" && <ReviewHint initiative={initiative} />}
                         <p className="mt-1 text-sm text-[#676879]">
                           {initiative.startDate || "Start date not set"} – {initiative.endDate || "End date not set"}
-                          {" · "}{initiative.totalApplicants ?? 0} applicants
+                          {" · "}{projectParticipantCount(initiative)} participants
                         </p>
                         {((initiative.services?.length ?? 0) > 0 || (initiative.items?.length ?? 0) > 0) && (
                           <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="What this initiative needs">
@@ -512,8 +601,16 @@ export const IndividualDashboardPage: React.FC = () => {
                         )}
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        {initiative.status === "DRAFT" && (
-                          <button type="button" onClick={() => void updateInitiativeStatus(initiative, "publish")} disabled={pendingAction === `initiative-${initiative.id}`} className="rounded-md bg-[#1A73E8] px-3 py-2 text-sm font-semibold text-white hover:bg-[#155FC0] disabled:opacity-50">
+                        <button type="button" onClick={() => setViewingInitiative(initiative)} className="rounded-md border border-[#C3C6D4] px-3 py-2 text-sm font-semibold hover:bg-[#F8FAFC]">
+                          View
+                        </button>
+                        {EDITABLE_STATUSES.has(initiative.status) && (
+                          <button type="button" onClick={() => navigate(`/individual/initiatives/${initiative.id}/edit`)} className="inline-flex items-center gap-1.5 rounded-md border border-[#1A73E8] px-3 py-2 text-sm font-semibold text-[#1A73E8] hover:bg-[#EAF2FE]">
+                            <Pencil size={15} aria-hidden /> Edit
+                          </button>
+                        )}
+                        {initiative.status === "DRAFT" && draftReviewState(initiative) === "approved" && (
+                          <button type="button" onClick={() => void handlePublish(initiative)} disabled={pendingAction === `initiative-${initiative.id}`} className="rounded-md bg-[#1A73E8] px-3 py-2 text-sm font-semibold text-white hover:bg-[#155FC0] disabled:opacity-50">
                             Publish
                           </button>
                         )}
@@ -566,7 +663,7 @@ export const IndividualDashboardPage: React.FC = () => {
             ) : (
               <div className="space-y-3">
                 {applications.map((application) => (
-                  <article key={application.projectApplied.id} className="border border-[#DDE3E8] bg-white p-5">
+                  <article key={applicationKey(application)} className="border border-[#DDE3E8] bg-white p-5">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="flex min-w-0 items-start gap-3">
                         {application.profileUrl ? (
@@ -591,9 +688,12 @@ export const IndividualDashboardPage: React.FC = () => {
                         </div>
                       </div>
                       {application.projectApplied.status === "APPLIED" && (
-                        <div className="flex shrink-0 gap-2 sm:justify-end">
-                          <button type="button" onClick={() => void updateApplicationStatus(application, "REJECTED")} disabled={pendingAction === `application-${application.projectApplied.id}`} className="rounded-md border border-[#C3C6D4] px-3 py-2 text-sm font-semibold hover:bg-[#F8FAFC] disabled:opacity-50">Reject</button>
-                          <button type="button" onClick={() => void updateApplicationStatus(application, "APPROVED")} disabled={pendingAction === `application-${application.projectApplied.id}`} className="rounded-md bg-[#1A73E8] px-3 py-2 text-sm font-semibold text-white hover:bg-[#155FC0] disabled:opacity-50">Accept</button>
+                        <div className="flex shrink-0 flex-col items-stretch gap-1 sm:items-end">
+                        <div className="flex gap-2 sm:justify-end">
+                          <button type="button" onClick={() => void updateApplicationStatus(application, "REJECTED")} disabled={applicationIdOf(application) == null || pendingAction === `application-${applicationIdOf(application)}`} className="rounded-md border border-[#C3C6D4] px-3 py-2 text-sm font-semibold hover:bg-[#F8FAFC] disabled:opacity-50">Reject</button>
+                          <button type="button" onClick={() => void updateApplicationStatus(application, "APPROVED")} disabled={applicationIdOf(application) == null || pendingAction === `application-${applicationIdOf(application)}`} className="rounded-md bg-[#1A73E8] px-3 py-2 text-sm font-semibold text-white hover:bg-[#155FC0] disabled:opacity-50">Accept</button>
+                        </div>
+                        {applicationIdOf(application) == null && <p className="text-xs text-[#8A8D98]">Reviewing isn't available for this application yet.</p>}
                         </div>
                       )}
                     </div>
@@ -680,6 +780,15 @@ export const IndividualDashboardPage: React.FC = () => {
 
         {activeTab === "Contributions" && (
           <section className="mt-6">
+            <div role="tablist" aria-label="Contributions" className="mb-5 inline-flex rounded-lg bg-[#EEF1F5] p-1">
+              {([["received", "To my initiatives"], ["given", "My pledges"]] as const).map(([view, label]) => (
+                <button key={view} type="button" role="tab" aria-selected={contributionView === view} onClick={() => setContributionView(view)}
+                  className={`rounded-md px-4 py-2 text-sm font-medium transition ${contributionView === view ? "bg-white text-[#1A73E8] shadow-sm" : "text-[#676879] hover:text-[#323338]"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {contributionView === "given" ? <MyPledgesList api={individualApi} /> : <>
             <div className="mb-4 flex items-center justify-between gap-4">
               <div>
                 <h2 className="text-lg font-semibold">Donations to your initiatives</h2>
@@ -704,15 +813,25 @@ export const IndividualDashboardPage: React.FC = () => {
                   <article key={donation.id} className="border border-[#DDE3E8] bg-white p-5">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex items-center gap-3">
-                        {/* Donor photo, so owners can tell pledges apart. Only Cloudinary URLs are rendered */}
-                        {donation.profileUrl?.startsWith("https://res.cloudinary.com/") ? (
-                          <img src={donation.profileUrl} alt="Donor" className="h-10 w-10 shrink-0 rounded-full object-cover" loading="lazy" />
-                        ) : (
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F3FAFA] text-[#676879]" aria-hidden="true"><UserRound size={18} /></span>
-                        )}
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F3FAFA] text-[#676879]" aria-hidden="true"><UserRound size={18} /></span>
                         <div>
-                          <h3 className="font-semibold">{donation.itemName} <span className="font-normal text-[#676879]">× {donation.quantityDonated}</span></h3>
-                          <p className="mt-1 text-sm text-[#676879]">{donation.initiative?.title ?? "Initiative"} · {donationStatusLabel[donation.status] ?? donation.status}</p>
+                          {/* The API currently returns itemName and initiative as null; don't print "null" */}
+                          <h3 className="font-semibold">{donation.itemName || "Pledged item"} <span className="font-normal text-[#676879]">× {donation.quantityDonated}</span></h3>
+                          <p className="mt-1 text-sm text-[#676879]">
+                            {donorName(donation) && <><span className="font-medium text-[#323338]">From {donorName(donation)}</span>{" · "}</>}
+                            {donation.initiative?.title ? `${donation.initiative.title} · ` : ""}{donationStatusLabel[donation.status] ?? donation.status}
+                          </p>
+                          {donation.status === "Pending_acceptance" && !donorName(donation) && (
+                            <p className="mt-1 text-xs text-[#8A8D98]">You'll see who pledged this once you accept it.</p>
+                          )}
+                          {/* Contact details only once the pledge is accepted (product decision): not for pledges still under review */}
+                          {CONTACT_VISIBLE.has(donation.status) && (donation.donor?.phoneNumber || donation.donor?.email) && (
+                            <p className="mt-1 text-sm text-[#676879]">
+                              {donation.donor?.phoneNumber && <a href={`tel:${donation.donor.phoneNumber}`} className="text-[#1A73E8] hover:underline">{donation.donor.phoneNumber}</a>}
+                              {donation.donor?.phoneNumber && donation.donor?.email && " · "}
+                              {donation.donor?.email && <a href={`mailto:${donation.donor.email}`} className="text-[#1A73E8] hover:underline">{donation.donor.email}</a>}
+                            </p>
+                          )}
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -741,16 +860,47 @@ export const IndividualDashboardPage: React.FC = () => {
                 )}
               </div>
             )}
+            </>}
           </section>
         )}
       </div>
 
       <ConfirmDialog />
+      {viewingInitiative && (
+        <Modal onClose={() => setViewingInitiative(null)}>
+          {/* The same details volunteers see, so creators can review their initiative the way others will */}
+          <ProjectDetailsModal project={{ ...viewingInitiative, type: viewingInitiative.type ?? "Individual" } as unknown as ProjectProps} />
+        </Modal>
+      )}
       <Outlet context={{
         verificationStatus,
         verificationLoaded,
         onInitiativeCreated: () => { setActiveTab("My initiatives"); void loadInitiatives(0); },
+        initiatives,
       } satisfies InitiativesOutletContext} />
     </main>
   );
+};
+
+/** Where a draft stands in admin review */
+const ReviewBadge: React.FC<{ initiative: IndividualInitiativeProps }> = ({ initiative }) => {
+  const state = draftReviewState(initiative);
+  const style = {
+    in_review: "bg-amber-50 text-amber-800",
+    approved: "bg-green-50 text-green-700",
+    rejected: "bg-red-50 text-red-700",
+  }[state];
+  const label = { in_review: "In review", approved: "Approved", rejected: "Not approved" }[state];
+  return <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${style}`}>{label}</span>;
+};
+
+/** What the creator should do next, in plain words */
+const ReviewHint: React.FC<{ initiative: IndividualInitiativeProps }> = ({ initiative }) => {
+  const state = draftReviewState(initiative);
+  const text = {
+    in_review: "Our team is reviewing this initiative. We'll email you when it's approved, then you can publish it.",
+    approved: "Approved. Publish it when you're ready for volunteers to apply.",
+    rejected: "This initiative wasn't approved. We've emailed you the reason and what to do next.",
+  }[state];
+  return <p className="mt-1 text-xs text-[#676879]">{text}</p>;
 };

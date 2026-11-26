@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import useScrollLock from "./scrollLock"
 
-const Modal: React.FC<{ children: ReactNode; onClose: () => void }> = ({ children, onClose }) => {
+export const Modal: React.FC<{ children: ReactNode; onClose: () => void }> = ({ children, onClose }) => {
     useScrollLock(true)
 
     // Close on Escape for keyboard accessibility.
@@ -37,5 +37,5 @@ export function useModal() {
 
     const DisplayModal = () => (child ? <Modal onClose={() => setChild(null)}>{child}</Modal> : null)
 
-    return { modal, DisplayModal }
+    return { modal, DisplayModal, close: () => setChild(null) }
 }

@@ -17,6 +17,26 @@ import {
   Clock
 } from 'lucide-react';
 import { parseZonedDateTime } from "../hooks/ParseDate"
+import { useAlert } from "../hooks/useAlert"
+import axios from "axios"
+import { applicationIdOf, type PagedResponse } from "../../interface/interfaces"
+
+const PARTICIPANTS_PAGE_SIZE = 100
+
+/**
+ * Accept/reject take VolunteerApplicationDto.applicationId. Only if the response has no application id at all,
+ * fall back to projectApplied.id, which is what this screen sent before the API added one.
+ */
+const decisionIdOf = (applicant: VolunteerApplicationProps) => applicationIdOf(applicant) ?? applicant.projectApplied?.id ?? null
+
+/** Unique per application, even when one volunteer's applications or one project's applicants repeat ids */
+const applicationKey = (applicant: VolunteerApplicationProps) =>
+  `${applicationIdOf(applicant) ?? "x"}-${applicant.projectApplied?.id ?? "x"}-${applicant.projectApplied?.volunteer ?? applicant.firstname}-${applicant.projectApplied?.appliedAt ?? ""}`
+
+const apiErrorMessage = (err: unknown, fallback: string) => {
+  const message = axios.isAxiosError(err) ? (err.response?.data as { message?: unknown } | undefined)?.message : undefined
+  return typeof message === "string" && message ? message : fallback
+}
 
 interface GroupedData {
     [projectId: number]: {
@@ -210,6 +230,7 @@ export const ApplicationHub: React.FC<{ onProjectCompleted?: () => void }> = ({ 
     const {API} = useAuthFetch("organization")
     const [isLoading, setIsLoading] = useState(false)
     const {confirmAsk, ConfirmDialog} = useConfirmAsk({isOrg:true})
+    const {alertMessage, AlertDialog} = useAlert({isOrg:true})
 
     // Fetch list of applications when mounted
     useEffect(()=>{
@@ -223,29 +244,30 @@ export const ApplicationHub: React.FC<{ onProjectCompleted?: () => void }> = ({ 
         fetchParticipants()
     }, [])
 
+    // Remove only the card that was decided on: several applicants can share a project
     const removeApplicantFromList = (applicant: VolunteerApplicationProps)=>{
-        setApplications(applicants?.filter(appl=>appl.projectApplied.id != applicant.projectApplied.id))
-    }
-    const onApprove = (applicant: VolunteerApplicationProps, perm:boolean)=>{
-        // Make request to backend server to update application 
-        if(!perm)return;
-
-        API().patch(`/projects/application/${applicant.projectApplied.id}/accept`, null)
-        .then(()=>{
-            removeApplicantFromList(applicant)
-        })
-        
+        const key = applicationKey(applicant)
+        setApplications(prev=>prev?.filter(appl=>applicationKey(appl) !== key))
     }
 
-    const onDecline = (applicant: VolunteerApplicationProps, perm:boolean)=>{
-        // Make request to backend server to update application 
-        if(!perm)return;
-        API().patch(`/projects/application/${applicant.projectApplied.id}/reject`, null)
-        .then(()=>{
+    const decide = async (applicant: VolunteerApplicationProps, decision: "accept"|"reject")=>{
+        const id = decisionIdOf(applicant)
+        if(id == null){
+            await alertMessage("This application can't be reviewed yet. Please try again later.")
+            return
+        }
+        try{
+            setIsLoading(true)
+            await API().patch(`/projects/application/${id}/${decision}`, null)
             removeApplicantFromList(applicant)
-        })
-        
+        }catch(err){
+            await alertMessage(apiErrorMessage(err, `Couldn't ${decision} this application. Please try again.`))
+        }finally{
+            setIsLoading(false)
+        }
     }
+    const onApprove = (applicant: VolunteerApplicationProps, perm:boolean)=>{ if(perm) void decide(applicant, "accept") }
+    const onDecline = (applicant: VolunteerApplicationProps, perm:boolean)=>{ if(perm) void decide(applicant, "reject") }
 
 
     // Mock
@@ -273,10 +295,12 @@ export const ApplicationHub: React.FC<{ onProjectCompleted?: () => void }> = ({ 
 
     const fetchParticipants = async ()=>{
         try{
-            let participants = await API().get("/projects/participants") 
-            setParticipants(participants.data as ParticipantProps[])
+            // Paged ({content, page}); storing the page object itself crashed the whole tab
+            const response = await API().get<PagedResponse<ParticipantProps> | ParticipantProps[]>("/projects/participants", { params: { pageNumber: 0, pageSize: PARTICIPANTS_PAGE_SIZE } })
+            const data = response.data
+            setParticipants(Array.isArray(data) ? data : Array.isArray(data?.content) ? data.content : [])
         }catch{
-            
+            setParticipants([])
         }
     }
 
@@ -327,6 +351,7 @@ export const ApplicationHub: React.FC<{ onProjectCompleted?: () => void }> = ({ 
     return <div className="min-h-screen bg-[#F8FAFC] font-sans pb-20">
         {isLoading && <PageLoader/>}
         <ConfirmDialog/>
+        <AlertDialog/>
         {/* 1. Dashboard Header */}
         <div className="bg-white border-b border-gray-200 sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
@@ -361,8 +386,8 @@ export const ApplicationHub: React.FC<{ onProjectCompleted?: () => void }> = ({ 
              <div className="p-1">
                 {(applicants && applicants.length > 0) ? (
                   <div className="grid grid-cols-1 divide-y divide-gray-100">
-                    {applicants?.map((applicant: VolunteerApplicationProps, index: number) => (
-                      <VolunteerCard applicant={{...applicant}} key={index} onApprove={onApprove} onDecline={onDecline}/>
+                    {applicants?.map((applicant: VolunteerApplicationProps) => (
+                      <VolunteerCard applicant={{...applicant}} key={applicationKey(applicant)} onApprove={onApprove} onDecline={onDecline}/>
                     ))}
                   </div>
                 ) : (

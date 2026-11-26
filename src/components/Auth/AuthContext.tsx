@@ -1,10 +1,10 @@
-import React, { createContext, useContext, useRef, useState } from "react";
-import useAuthFetch from "../hooks/useAuthFetch";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import useAuthFetch, { SESSION_EXPIRED_EVENT } from "../hooks/useAuthFetch";
 import type { UserTypes } from "../../interface/interfaces";
 
 export type AuthenticatedContextType= {
     isAuthenticated: boolean;
-    verify:(user:UserTypes)=>void;
+    verify:(user:UserTypes)=>Promise<void>;
     authChecked:boolean;
     logout:()=>void;
     signin: ()=>void;
@@ -26,6 +26,16 @@ export const AuthenticatedFlagProvider: React.FC<{children:React.ReactNode}> = (
     const [authChecked, setAuthChecked] = useState<boolean>(false);
 
     const {API} = useAuthFetch("")
+
+    // A failed token refresh anywhere in the app ends the session; RequireAuth then redirects to sign-in
+    useEffect(()=>{
+        const onExpired = ()=>{
+            authUser.current = null
+            setIsAuthenicated(false)
+        }
+        window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
+        return ()=>window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
+    }, [])
 
     const verify = async (user:UserTypes)=>{
         try{

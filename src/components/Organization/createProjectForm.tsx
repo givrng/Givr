@@ -9,7 +9,7 @@ import { useAlert } from "../hooks/useAlert";
 import { LoadingEffect } from "../icons";
 import { CloudinaryUpload } from "../CloudinaryWidget";
 
-export const CreateProject:React.FC<{onClose?:()=>void, onSuccessfulEdit?:(updProject: ProjectProps)=>void, projectData?:ProjectFormProps, isCreating?:boolean, handlesave?: (projects:ProjectProps[])=>Promise<void>}> = ({onClose, projectData, isCreating=true, onSuccessfulEdit, handlesave})=>{
+export const CreateProject:React.FC<{onClose?:()=>void, onSuccessfulEdit?:(updProject: ProjectProps)=>void, projectData?:ProjectFormProps, isCreating?:boolean, handlesave?: (project:ProjectProps)=>Promise<void>}> = ({onClose, projectData, isCreating=true, onSuccessfulEdit, handlesave})=>{
 
     const {confirmAsk, ConfirmDialog} = useConfirmAsk({isOrg:true})
     const [errors, setErrors] = useState<Partial<ProjectFormProps>>();
@@ -107,11 +107,12 @@ export const CreateProject:React.FC<{onClose?:()=>void, onSuccessfulEdit?:(updPr
             setIsLoading(true)
             
             try{
+                // Returns the one created project (ProjectResponseDto), not the list
                 let response = await API().post("/projects", formFields)
-                let projects = response.data as ProjectProps[]
+                let project = response.data as ProjectProps
 
                 if(handlesave)
-                    await handlesave(projects)
+                    await handlesave(project)
                 onClose()
             }catch(err:any){
                 let status = err?.response?.status

@@ -147,30 +147,40 @@ export default function OrganizationProfile({profile, onEditProfile, editOrgInfo
           </div>
 
           <div className="flex items-center gap-6">
-            <img
-              src={profile.organizationContact.contactPersonProfileUrl || `https://avatar.iran.liara.run/username?username=${profile.organizationContact.contactFirstname}+${profile.organizationContact.contactLastname}`}
-              alt={profile.organizationContact.contactFirstname}
-              className="w-24 h-24 rounded-full object-cover border"
-            />
+            {/* Initials when there's no photo: no third-party avatar service, which also receives the person's name */}
+            {profile.organizationContact.contactPersonProfileUrl ? (
+              <img
+                src={profile.organizationContact.contactPersonProfileUrl}
+                alt=""
+                className="w-24 h-24 rounded-full object-cover border"
+              />
+            ) : (
+              <span aria-hidden="true" className="flex w-24 h-24 shrink-0 items-center justify-center rounded-full border bg-green-50 text-2xl font-semibold text-green-700">
+                {[profile.organizationContact.contactFirstname, profile.organizationContact.contactLastname]
+                  .map((n) => n?.trim()?.[0] ?? "").join("").toUpperCase() || "?"}
+              </span>
+            )}
 
             <div className="text-sm">
               <p className="font-semibold text-base">
-                {profile.organizationContact.contactLastname} {profile.organizationContact.contactFirstname}{" "}
-                {profile.organizationContact.contactMiddleName || ""}
+                {[profile.organizationContact.contactFirstname, profile.organizationContact.contactMiddleName, profile.organizationContact.contactLastname]
+                  .filter(Boolean).join(" ")}
               </p>
 
-              <p className="text-[#676879]">{profile.organization.name}</p>
+              {profile.organization.name && <p className="text-[#676879]">{profile.organization.name}</p>}
 
-              <p className="text-[#676879]">
-                {profile.organization.location?.state}, {profile.organization.location?.lga}
-              </p>
+              {(profile.organization.location?.state || profile.organization.location?.lga) && (
+                <p className="text-[#676879]">
+                  {[profile.organization.location?.lga, profile.organization.location?.state].filter(Boolean).join(", ")}
+                </p>
+              )}
 
-              <p className="text-yellow-500 text-sm mt-1">
-                {profile.organization.rating}
-                <span className="text-gray-500 ml-1">
-                  ({profile.organization.rating}/5)
-                </span>
-              </p>
+              {typeof profile.organization.rating === "number" && profile.organization.rating > 0 && (
+                <p className="text-yellow-500 text-sm mt-1">
+                  {profile.organization.rating.toFixed(1)}
+                  <span className="text-gray-500 ml-1">/ 5</span>
+                </p>
+              )}
             </div>
           </div>
         </div>

@@ -7,6 +7,9 @@ interface PendingRequest {
     reject:(error:unknown)=>void;
 }
 
+/** Fired when the refresh token is rejected, i.e. the user must sign in again */
+export const SESSION_EXPIRED_EVENT = "givr:session-expired";
+
 export default function useAuthFetch(path:UserTypes){
 
     let isRefreshing= false;
@@ -68,11 +71,14 @@ export default function useAuthFetch(path:UserTypes){
 
             const originalRequest = error.config as AxiosRequestConfig & {_retry?:boolean}
 
-            if(error.response?.status !==403){
+            // No access token gives 403; an expired or invalid one gives 401. Both mean "refresh and retry once".
+            const status = error.response?.status
+            if(status !== 401 && status !== 403){
                 return Promise.reject(error)
             }
 
-            if(error.config?.url?.includes("/auth/refresh")){
+            // Login, signup and refresh failures are real answers (e.g. wrong password), never a reason to refresh
+            if(error.config?.url?.includes("/auth/")){
                 return Promise.reject(error)
             }
 
@@ -100,7 +106,10 @@ export default function useAuthFetch(path:UserTypes){
                 return instance(originalRequest)
             }catch(refreshErr){
                 processQueue(refreshErr)
-                return Promise.reject(refreshErr)
+                // The session is over: let the auth provider send guarded pages to sign-in (with a way back)
+                window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+                // Surface the original failure (its status and message), not the refresh endpoint's
+                return Promise.reject(error)
             }finally{
                 isRefreshing = false;
             }

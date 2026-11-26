@@ -70,7 +70,8 @@ export const EditOrgProfileModal = ({org, onSave,onClose}: EditOrgProfileModalPr
         const status = err?.response?.status;
         const errMsg = err?.response?.data?.message
         if(status == 400){
-          await alertMessage("You signed in with Google, email cannot be modified")
+          // The server explains what's wrong (e.g. an ID that doesn't match); don't guess at the cause
+          await alertMessage(errMsg || "Some details couldn't be verified. Please review them and try again.")
         }else if(status == 409){
           
           await alertMessage(errMsg||"Duplicate account")

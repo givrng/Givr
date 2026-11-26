@@ -212,9 +212,12 @@ const Dashboard:React.FC<DashboardProps> = ({metrics, triggerAction, orgTriggerA
                     {Array.from(quickActions.entries()).map((entry, index)=>{
                     const notActiveStyle = `text-grey-600 shadow-md rounded-xl hover:${triggerAction?"bg-blue-700":"bg-green-700"} hover:text-white w-full`
                     const title = entry[0]
-                    const content = entry[1] 
-                    return <RadioButton active={active == title} value={title} key={title} 
-                        activeSyle={`${triggerAction?"bg-blue-600":"bg-green-600"} w-full text-white rounded-xl`} inActiveStyle={notActiveStyle}
+                    const content = entry[1]
+                    // Initiatives get the same violet identity as individual-led listings, so the entry point stands out
+                    const isInitiatives = title === "Initiatives"
+                    return <RadioButton active={active == title} value={title} key={title}
+                        activeSyle={isInitiatives ? "bg-violet-600 w-full text-white rounded-xl" : `${triggerAction?"bg-blue-600":"bg-green-600"} w-full text-white rounded-xl`}
+                        inActiveStyle={isInitiatives ? "w-full rounded-xl border border-violet-200 bg-violet-50 text-violet-900 shadow-md ring-1 ring-violet-100 hover:bg-violet-600 hover:text-white" : notActiveStyle}
                         onClick={activateQuickAction}>
                             <Banner title={title} content={content} key={index}/>
                         </RadioButton>

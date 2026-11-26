@@ -131,8 +131,11 @@ export const ProjectHub:React.FC<{ isOrganization?:boolean, orgTriggerAction?:(a
         }
     }, [change])
 
-    const handleSave = async (projects: ProjectProps[])=>{
-        setOrganizationDraftProjects(projects)
+    // Show the new draft straight away, then reload so every list matches the server
+    const handleSave = async (project: ProjectProps)=>{
+        if(project && typeof project.id === "number")
+            setOrganizationDraftProjects(prev=>[...prev.filter(p=>p.id !== project.id), project])
+        setChange(c=>!c)
     }
 
     // Filter published projects by selected status

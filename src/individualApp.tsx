@@ -15,6 +15,7 @@ export const IndividualApp: React.FC = function () {
           <Route element={<IndividualDashboardPage />}>
             <Route index element={null} />
             <Route path="create-initiative" element={<CreateInitiativeModal />} />
+            <Route path="initiatives/:initiativeId/edit" element={<CreateInitiativeModal mode="edit" />} />
           </Route>
           {/* Verification lives on the profile, like organizations; keep old links working */}
           <Route path="verification" element={<Navigate to={VERIFY_IDENTITY_PATH} replace />} />

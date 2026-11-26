@@ -6,7 +6,7 @@ import { useAlert } from '../hooks/useAlert';
 import { LoadingEffect } from '../icons';
 import { isValidPhoneNumber, PHONE_MAX_DIGITS, PHONE_MIN_DIGITS, sanitizePhoneInput } from '../../utils/phone';
 import { parseQuantity } from '../../utils/items';
-import type { InitiativeResource, InitiativeResources, ProjectType } from '../../interface/interfaces';
+import { isIndividualLed, type InitiativeResource, type InitiativeResources, type ProjectType } from '../../interface/interfaces';
 
 /**
  * Interface for the component props
@@ -56,8 +56,11 @@ export const useApplicationForm = ()=>{
      * Prompts volunteer to provide their reason for applying for a project.
      * Refactored with TypeScript for robust type checking.
      */
-    const ApplicationForm: React.FC<ApplicationFormProps> = ({ onCancel, organization,  projectId, projectType = "Project" }) => {
-    const isInitiative = projectType === "Initiative"
+    const ApplicationForm: React.FC<ApplicationFormProps> = ({ onCancel, organization,  projectId, projectType = "Organization" }) => {
+    const isInitiative = isIndividualLed(projectType)
+    // Initiatives are run by a person, not an organization: every message says who will actually read it
+    const listing = isInitiative ? "initiative" : "project"
+    const reader = isInitiative ? "the organizer" : "the organization"
 
     const [skillInput, setSkillInput] = useState("");
     const sessionId = `project_${projectId}`
@@ -178,12 +181,12 @@ export const useApplicationForm = ()=>{
 
         const {aboutMe, isAvailable, reason, phoneNumber} = applicationForm
         if(!phoneNumber){
-            newErrors.phoneNumber = "Please provide a phone number organizations can reach you on"
+            newErrors.phoneNumber = `Please provide a phone number ${reader} can reach you on`
         }else if(!isValidPhoneNumber(phoneNumber)){
             newErrors.phoneNumber = `Phone number must be between ${PHONE_MIN_DIGITS} to ${PHONE_MAX_DIGITS} digits long`
         }
         if(!aboutMe){
-            newErrors.aboutMe = "Organizations want to know more about you"
+            newErrors.aboutMe = `Tell ${reader} a little about yourself`
         }
         if(isAvailable == null){
             newErrors.isAvailable = true
@@ -223,7 +226,7 @@ export const useApplicationForm = ()=>{
                 else
                     await API().post("/projects/apply", base);
                 sessionStorage.removeItem(sessionId)
-                await alertMessage("Your aplication has been submitted successfully")
+                await alertMessage("Your application has been submitted successfully")
                 onCancel();
             } catch (err: any) {
                 let status = err?.response?.status
@@ -244,7 +247,7 @@ export const useApplicationForm = ()=>{
 
     const handleCancel = async ()=>{
          const confirmed = await confirmAsk({
-            question: "Are you sure you want to cancel your application for this project?",
+            question: `Are you sure you want to cancel your application for this ${listing}?`,
             trueAnswer: "Proceed",
             falseAnswer: "Cancel"
         });
@@ -271,7 +274,7 @@ export const useApplicationForm = ()=>{
     };
     const textFields: FieldConfig[] = [
         { id: 'aboutMe', label: 'Tell us about yourself', placeholder: 'Share a brief background...', required: true },
-        { id: 'reason', label: 'Why do you want to volunteer for this project?', placeholder: 'What motivates you to join?', required: true },
+        { id: 'reason', label: `Why do you want to join this ${listing}?`, placeholder: 'What motivates you to join?', required: true },
         { id: 'additionalInfo', label: 'Any additional information?', placeholder: 'Optional details...', required: false },
     ];
 
@@ -281,8 +284,8 @@ export const useApplicationForm = ()=>{
         {/* Header */}
         <div className="bg-slate-50 px-6 py-4 border-b border-gray-100 flex justify-between items-center">
             <div>
-            <h2 className="text-lg font-bold text-gray-900 leading-tight">Project Application</h2>
-            <p className="text-xs text-gray-500 mt-0.5">Applying to {organization || 'this project'}</p>
+            <h2 className="text-lg font-bold text-gray-900 leading-tight">{isInitiative ? "Initiative application" : "Project application"}</h2>
+            <p className="text-xs text-gray-500 mt-0.5">Applying to {organization || `this ${listing}`}</p>
             </div>
             <button 
             type="button"
@@ -317,7 +320,7 @@ export const useApplicationForm = ()=>{
                 className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white transition-all duration-200 text-sm text-gray-800 outline-none"
                 />
                 <p id="phoneNumber-hint" className="text-[11px] text-gray-400">
-                    Shared with the organization so they can contact you about this project. Digits only, {PHONE_MIN_DIGITS}–{PHONE_MAX_DIGITS} digits.
+                    Shared with {reader} so they can contact you about this {listing}. Digits only, {PHONE_MIN_DIGITS}–{PHONE_MAX_DIGITS} digits.
                 </p>
             </div>
 
@@ -514,7 +517,7 @@ export const useApplicationForm = ()=>{
             </p>
             <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100">
             <label className="block text-sm font-bold text-blue-900 mb-3 text-center">
-                Are you available for the duration of the project?
+                Are you available for the duration of the {listing}?
             </label>
             
             <div className="flex p-1 bg-gray-200/50 rounded-lg max-w-[240px] mx-auto">

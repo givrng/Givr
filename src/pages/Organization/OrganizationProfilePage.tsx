@@ -9,7 +9,11 @@ import OrganizationProfile from "../../components/Organization/OrgProfile";
 import { EditOrgProfileModal } from "../../components/Organization/editOrgProfile";
 import { EditOrgContactProfile } from "../../components/Organization/editOrgContactProfile";
 import { useAlert } from "../../components/hooks/useAlert";
+import { isTrustedCheckoutUrl, verificationCallbackUrl } from "../../utils/verification";
 
+
+/** Fields the server decides; the client must never submit them, even though the request DTO lists some */
+const SERVER_OWNED_FIELDS = ["status", "profileCompleted", "reviewStatus", "numOfActiveProjects", "organizationId"] as const
 
 type CheckoutResponse = {
   checkoutUrl:string;
@@ -56,14 +60,19 @@ export const OrganizationProfilePage:React.FC<{editing?:boolean}> = ({editing = 
 
   const handleUpdate = async (data: OrganizationProps)=>{
   
-      let response = await API().post("/verification/initiate", data)
+      // Never send fields the server owns (verification status, review state, ids); add the required return URL
+      const details: Record<string, unknown> = { ...data }
+      for (const key of SERVER_OWNED_FIELDS) delete details[key]
+      let response = await API().post("/verification/initiate", { ...details, callbackUrl: verificationCallbackUrl("organization") })
       let checkout = response.data as CheckoutResponse
       if(response.status == 200){
-        setTimeout(()=>{
-          alertMessage("You will be redirected to Paystack to complete payment")
-        }, 1000)
-
-        window.location.href = checkout.checkoutUrl
+        // Only ever leave the site for the payment provider, never for an arbitrary URL in a response
+        if(!isTrustedCheckoutUrl(checkout?.checkoutUrl)){
+          alertMessage("We couldn't open the payment page. Please try again or contact support.")
+          return Promise.reject(new Error("untrusted checkout url"))
+        }
+        alertMessage("You will be redirected to Paystack to complete payment")
+        window.location.assign(checkout.checkoutUrl)
       }
       return response;
   }
