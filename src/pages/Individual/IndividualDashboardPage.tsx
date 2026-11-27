@@ -41,7 +41,9 @@ const isMissingIndividualAccount = (error: unknown) =>
 // which avoids a burst of 403s and token refresh attempts. Any other status still loads and handles 403 as empty.
 const NOT_YET_INDIVIDUAL = new Set<string | null>([null, "UNVERIFIED", "AUTOMATIC_VERIFICATION_FAILED"]);
 
-const DELETABLE_STATUSES = new Set(["DRAFT", "OPEN"]);
+// Once published, an initiative can no longer be edited or deleted (backend rule: deleting one left its
+// pledges and applications pointing at nothing). Only drafts can be deleted.
+const DELETABLE_STATUSES = new Set(["DRAFT"]);
 
 export interface InitiativesOutletContext {
   verificationStatus: string | null;
@@ -279,14 +281,11 @@ export const IndividualDashboardPage: React.FC = () => {
     }
   };
 
-  // DRAFT initiatives are removed permanently; OPEN ones are soft-deleted (hidden) by the backend
+  // Only drafts can be deleted, and the deletion is permanent
   const deleteInitiative = async (initiative: IndividualInitiativeProps) => {
     if (!DELETABLE_STATUSES.has(initiative.status)) return;
-    const isDraft = initiative.status === "DRAFT";
     const confirmed = await confirmAsk({
-      question: isDraft
-        ? `Delete the draft "${initiative.title}"? This can't be undone.`
-        : `Delete "${initiative.title}"? It will stop accepting volunteers and disappear from your list.`,
+      question: `Delete the draft "${initiative.title}"? This can't be undone.`,
       trueAnswer: "Delete",
       falseAnswer: "Cancel",
     });
