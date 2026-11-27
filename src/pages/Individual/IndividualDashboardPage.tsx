@@ -5,7 +5,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, BadgeCheck, BriefcaseBusiness, Cl
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { draftReviewState, publishInitiative, readPublishedParam } from "./initiativePublishing";
 import { PublishReturnNotice } from "./PublishReturnNotice";
-import { fetchPaymentFees, formatNaira } from "../../utils/paymentFees";
+import { fetchFreePublishCount, fetchPaymentFees, formatNaira } from "../../utils/paymentFees";
 import { projectParticipantCount } from "../../interface/interfaces";
 import { DashboardHeader } from "../../components/dashboardHeader";
 import useAuthFetch from "../../components/hooks/useAuthFetch";
@@ -234,12 +234,19 @@ export const IndividualDashboardPage: React.FC = () => {
   // Only approved drafts can be published. Free while the creator has a free publish left; otherwise Paystack
   const handlePublish = async (initiative: IndividualInitiativeProps) => {
     if (initiative.status !== "DRAFT" || draftReviewState(initiative) !== "approved") return;
-    // Show the real fee when we can read it; the wording still works without it
-    const fee = formatNaira((await fetchPaymentFees(individualApi))?.initiativeCreationFee);
+    // Tell the creator up front whether this publish is free or what it costs. Both lookups are optional:
+    // if either fails, the wording falls back to the general rule and the backend still decides
+    const [fees, freeLeft] = await Promise.all([fetchPaymentFees(), fetchFreePublishCount(individualApi)]);
+    const fee = formatNaira(fees?.initiativeCreationFee);
     const feeText = fee ? `a ${fee} publishing fee` : "a publishing fee";
+    const mustPay = freeLeft === 0;
     const confirmed = await confirmAsk({
-      question: `Publish "${initiative.title}"? It will be visible to volunteers straight away. Your first published initiative is free. If you've already used it, you'll pay ${feeText} on Paystack first.`,
-      trueAnswer: "Publish",
+      question: freeLeft === null
+        ? `Publish "${initiative.title}"? It will be visible to volunteers straight away. Your first published initiative is free. If you've already used it, you'll pay ${feeText} on Paystack first.`
+        : mustPay
+          ? `Publish "${initiative.title}"? You've used your free publish, so you'll pay ${feeText} securely on Paystack. Once the payment goes through, volunteers can see it.`
+          : `Publish "${initiative.title}"? This one is free (${freeLeft} free ${freeLeft === 1 ? "publish" : "publishes"} left). It will be visible to volunteers straight away.`,
+      trueAnswer: mustPay ? "Continue to Paystack" : "Publish",
       falseAnswer: "Cancel",
     });
     if (!confirmed) return;
@@ -248,6 +255,8 @@ export const IndividualDashboardPage: React.FC = () => {
     try {
       const result = await publishInitiative(individualApi, initiative.id);
       if (result.kind === "payment_required") {
+        // Already agreed to pay in the first question; otherwise the free count was unknown or out of date
+        if (mustPay) { window.location.assign(result.checkoutUrl); return; }
         const pay = await confirmAsk({
           question: `You've used your free publish, so ${fee ? `publishing this initiative costs ${fee}` : "this initiative has a publishing fee"}. You'll pay securely on Paystack, then come back here. Continue to payment?`,
           trueAnswer: "Continue to Paystack",

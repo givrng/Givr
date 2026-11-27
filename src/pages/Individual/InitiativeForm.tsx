@@ -67,7 +67,9 @@ const todayISO = () => {
 const toResources = (needs: ResourceNeed[]) =>
   sanitizeItemNeeds(needs).map(({ name, quantity }) => ({ resource: name, quantity }));
 
-const validate = (form: InitiativeFields, isEditing: boolean): InitiativeErrors => {
+/** `original` is the saved initiative when editing, undefined when creating */
+const validate = (form: InitiativeFields, original?: InitiativeFields): InitiativeErrors => {
+  const isEditing = Boolean(original);
   const errors: InitiativeErrors = {};
   const today = todayISO();
 
@@ -91,19 +93,26 @@ const validate = (form: InitiativeFields, isEditing: boolean): InitiativeErrors 
 
   if (form.maxVolunteers < 1) errors.maxVolunteers = "Enter how many volunteers you can take (at least 1).";
 
-  // Needs can't be changed while editing (see the edit notice), so they're only checked on create
-  if (!isEditing) {
-    const serviceError = validateItemNeeds(form.serviceNeeds, { noun: "service", quantityLabel: "a number of people" });
-    if (serviceError) errors.serviceNeeds = serviceError;
-    const itemError = validateItemNeeds(form.itemNeeds);
-    if (itemError) errors.itemNeeds = itemError;
-    if (!serviceError && !itemError && toResources(form.serviceNeeds).length + toResources(form.itemNeeds).length === 0) {
-      errors.supportNeeds = "Add at least one skill/service or item you need.";
+  const serviceError = validateItemNeeds(form.serviceNeeds, { noun: "service", quantityLabel: "a number of people" });
+  if (serviceError) errors.serviceNeeds = serviceError;
+  const itemError = validateItemNeeds(form.itemNeeds);
+  if (itemError) errors.itemNeeds = itemError;
+  if (!serviceError && !itemError && toResources(form.serviceNeeds).length + toResources(form.itemNeeds).length === 0) {
+    errors.supportNeeds = "Add at least one skill/service or item you need.";
+  }
+  // Each volunteer fills one service slot, so the slots can't add up to more people than the initiative takes
+  const slots = totalServiceSlots(form.serviceNeeds);
+  if (!serviceError && form.maxVolunteers >= 1 && slots > form.maxVolunteers) {
+    errors.serviceNeeds = `You've asked for ${slots} people across skills and services, but only ${form.maxVolunteers} volunteers. Lower the numbers, or raise Maximum volunteers to at least ${slots}.`;
+  }
+  // An update replaces each list it sends, but an empty list leaves the saved one untouched (verified on dev),
+  // so a list that had entries can't be emptied: saving would silently keep the old entries
+  if (original) {
+    if (!errors.serviceNeeds && toResources(original.serviceNeeds).length > 0 && toResources(form.serviceNeeds).length === 0) {
+      errors.serviceNeeds = "Keep at least one skill or service. Removing all of them from a saved initiative isn't supported yet.";
     }
-    // Each volunteer fills one service slot, so the slots can't add up to more people than the initiative takes
-    const slots = totalServiceSlots(form.serviceNeeds);
-    if (!serviceError && form.maxVolunteers >= 1 && slots > form.maxVolunteers) {
-      errors.serviceNeeds = `You've asked for ${slots} people across skills and services, but only ${form.maxVolunteers} volunteers. Lower the numbers, or raise Maximum volunteers to at least ${slots}.`;
+    if (!errors.itemNeeds && toResources(original.itemNeeds).length > 0 && toResources(form.itemNeeds).length === 0) {
+      errors.itemNeeds = "Keep at least one item. Removing all items from a saved initiative isn't supported yet.";
     }
   }
 
@@ -167,7 +176,7 @@ export const InitiativeForm: React.FC<InitiativeFormProps> = ({ onCancel, onCrea
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const nextErrors = validate(form, isEditing);
+    const nextErrors = validate(form, editing?.initialValues);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       setNotice("Please complete the highlighted fields to continue.");
@@ -202,16 +211,12 @@ export const InitiativeForm: React.FC<InitiativeFormProps> = ({ onCancel, onCrea
         // Required on update too, or the backend fails; a non-empty URL replaces the current video
         media: { mediaType: "Video", mediaUrl: form.videoUrl },
       };
+      // Create and update send the full lists: an update replaces the saved lists with exactly these
+      const needs = { initiativeServiceList: toResources(form.serviceNeeds), initiativeItemList: toResources(form.itemNeeds) };
       if (editing) {
-        // The backend appends whatever lists an update sends (and files services as items), so sending the
-        // current needs would duplicate them. Empty lists leave them exactly as they are (verified on dev).
-        await API().patch(`/initiative/${editing.id}`, { ...details, initiativeServiceList: [], initiativeItemList: [] });
+        await API().patch(`/initiative/${editing.id}`, { ...details, ...needs });
       } else {
-        await API().post("/initiative", {
-          ...details,
-          initiativeServiceList: toResources(form.serviceNeeds),
-          initiativeItemList: toResources(form.itemNeeds),
-        });
+        await API().post("/initiative", { ...details, ...needs });
         try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
       }
       onCreated();
@@ -329,16 +334,13 @@ export const InitiativeForm: React.FC<InitiativeFormProps> = ({ onCancel, onCrea
               <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-[#8A8D98]">people</span>
             </div>
             {fieldError("maxVolunteers")}
-            {!isEditing && totalServiceSlots(form.serviceNeeds) > 0 && !errors.maxVolunteers && (
+            {totalServiceSlots(form.serviceNeeds) > 0 && !errors.maxVolunteers && (
               <p className={`mt-1 text-xs ${form.maxVolunteers >= 1 && totalServiceSlots(form.serviceNeeds) > form.maxVolunteers ? "text-red-600" : "text-[#8A8D98]"}`}>
                 {totalServiceSlots(form.serviceNeeds)} of {form.maxVolunteers || "?"} volunteers assigned to skills and services
               </p>
             )}
           </div>
 
-          {isEditing ? (
-            <ReadOnlyNeeds services={form.serviceNeeds} items={form.itemNeeds} />
-          ) : <>
           <div>
             <div className="mb-3 flex items-center gap-3">
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EAF2FE] text-[#1A73E8]"><HandHeart size={18} /></span>
@@ -375,7 +377,6 @@ export const InitiativeForm: React.FC<InitiativeFormProps> = ({ onCancel, onCrea
               onChange={(itemNeeds) => updateSupportNeeds("itemNeeds", itemNeeds)}
             />
           </div>
-          </>}
 
           <div className="mt-6 border-t border-[#E7EAEE] pt-5">
             <label className={labelClassName} htmlFor="initiative-skill">Skills volunteers should have <span className="font-normal text-[#8A8D98]">(optional)</span></label>
@@ -461,22 +462,3 @@ export const InitiativeForm: React.FC<InitiativeFormProps> = ({ onCancel, onCrea
     </form>
   );
 };
-
-/** While editing, needs are shown but locked: the backend can't update them correctly yet */
-const ReadOnlyNeeds: React.FC<{ services: ResourceNeed[]; items: ResourceNeed[] }> = ({ services, items }) => (
-  <div className="rounded-lg border border-[#E7EAEE] bg-[#F8FAFC] p-4">
-    <h3 className="font-semibold">Skills, services and items</h3>
-    <p className="mt-1 text-xs leading-5 text-[#676879]">
-      These can't be changed after an initiative is created yet. If you need different support, create a new initiative.
-    </p>
-    <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="What this initiative needs">
-      {services.map((need, index) => (
-        <li key={`s-${index}`} className="rounded-full bg-[#EAF2FE] px-2.5 py-1 text-xs font-medium capitalize text-[#1A73E8]">{need.name} · {need.quantity} {need.quantity === 1 ? "person" : "people"}</li>
-      ))}
-      {items.map((need, index) => (
-        <li key={`i-${index}`} className="rounded-full bg-[#E8F5EC] px-2.5 py-1 text-xs font-medium capitalize text-[#287D3C]">{need.name} × {need.quantity}</li>
-      ))}
-      {services.length + items.length === 0 && <li className="text-xs text-[#8A8D98]">No skills, services or items listed.</li>}
-    </ul>
-  </div>
-);

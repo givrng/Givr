@@ -152,8 +152,9 @@ export const EditProfile:React.FC<{onClose?:()=>void, profileProps: ProfileProps
     
           if(!profile.phoneNumber?.trim()){
             newErrors.phoneNumber = "Phone number is required"
-          }else if(profile.phoneNumber.length < 11 || profile.phoneNumber.length > 13){
-            newErrors.phoneNumber = "WhatsApp number must be 11-13 digits";
+          }else if(profile.phoneNumber.length < 11 || profile.phoneNumber.length > 16){
+            // Matches the backend's UpdateVolunteerDto rule (11-16 characters, e.g. +2348031234567)
+            newErrors.phoneNumber = "WhatsApp number must be 11-16 characters";
           }
           // Email validation
           const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
