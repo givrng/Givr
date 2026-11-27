@@ -413,10 +413,10 @@ export const ProjectCard:React.FC<ProjectComponentProps> = ({ id, title, organiz
 
   // Individual-led initiatives get their own look so they're recognisable at a glance in mixed lists
   const cardTone = isInitiative && !isOrganization
-    ? "border-violet-200 bg-gradient-to-b from-violet-50/70 to-white hover:border-violet-300"
+    ? "border-[#BFD6F8] bg-gradient-to-b from-[#EAF2FE]/70 to-white hover:border-[#1A73E8]/50"
     : "border-gray-200 bg-white hover:border-blue-200"
   return <div className={`relative flex flex-col overflow-hidden rounded-2xl border shadow-sm transition-all duration-300 hover:shadow-lg w-full ${cardTone}`}>
-    {isInitiative && !isOrganization && <div className="h-1.5 w-full bg-violet-500" aria-hidden="true" />}
+    {isInitiative && !isOrganization && <div className="h-1.5 w-full bg-[#1A73E8]" aria-hidden="true" />}
     {isLoading && <PageLoader/>}
     {isEditing?<CreateProject onClose={closeEditing} projectData={projectData} isCreating={false} onSuccessfulEdit={onEdit}/>:<>
       {isDraft&&<button

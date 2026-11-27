@@ -213,11 +213,12 @@ const Dashboard:React.FC<DashboardProps> = ({metrics, triggerAction, orgTriggerA
                     const notActiveStyle = `text-grey-600 shadow-md rounded-xl hover:${triggerAction?"bg-blue-700":"bg-green-700"} hover:text-white w-full`
                     const title = entry[0]
                     const content = entry[1]
-                    // Initiatives get the same violet identity as individual-led listings, so the entry point stands out
+                    // Initiatives is always a solid brand-blue button so the entry point is obvious;
+                    // when selected it darkens and gets a ring, like the other actions' active state
                     const isInitiatives = title === "Initiatives"
                     return <RadioButton active={active == title} value={title} key={title}
-                        activeSyle={isInitiatives ? "bg-violet-600 w-full text-white rounded-xl" : `${triggerAction?"bg-blue-600":"bg-green-600"} w-full text-white rounded-xl`}
-                        inActiveStyle={isInitiatives ? "w-full rounded-xl border border-violet-200 bg-violet-50 text-violet-900 shadow-md ring-1 ring-violet-100 hover:bg-violet-600 hover:text-white" : notActiveStyle}
+                        activeSyle={isInitiatives ? "w-full rounded-xl bg-[#155FC0] text-white shadow-md ring-2 ring-[#1A73E8] ring-offset-2" : `${triggerAction?"bg-blue-600":"bg-green-600"} w-full text-white rounded-xl`}
+                        inActiveStyle={isInitiatives ? "w-full rounded-xl bg-[#1A73E8] text-white shadow-md hover:bg-[#155FC0]" : notActiveStyle}
                         onClick={activateQuickAction}>
                             <Banner title={title} content={content} key={index}/>
                         </RadioButton>

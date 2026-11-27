@@ -8,7 +8,7 @@ import { isIndividualLed } from "../interface/interfaces";
 export const ListingTypeTag: React.FC<{ type?: string | null }> = ({ type }) => {
   if (!type) return null;
   return isIndividualLed(type) ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-violet-700 ring-1 ring-violet-200" title="Created by a verified individual">
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#EAF2FE] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-[#155FC0] ring-1 ring-[#BFD6F8]" title="Created by a verified individual">
       <UserRound size={12} aria-hidden="true" /> Individual
     </span>
   ) : (
