@@ -1,3 +1,4 @@
+import { Avatar } from "../Avatar";
 import { useCallback, useEffect, useState } from "react";
 import Input from "../form/Input";
 import type { location, OrganizationProps, organizationType } from "../../interface/interfaces";
@@ -101,7 +102,6 @@ const handleChange = (e: React.ChangeEvent<HTMLInputElement>,name: keyof Organiz
 
     }
   };
-  let fallbackUrl = `https://avatar.iran.liara.run/username?username=${form.name}+${form.category}`
 
   let organizationTypes: organizationType[] = ["NGO/Non profit", "Religious Group", "Government Agency", "Educational Institution", "Corporate Foundation", "Community Group"]
   const handleLocationChange = useCallback((location:location)=>{
@@ -157,11 +157,7 @@ const handleChange = (e: React.ChangeEvent<HTMLInputElement>,name: keyof Organiz
          {/* Organization Logo Section (Improved) */}
         <div className="flex items-center gap-6 p-4 bg-slate-50 rounded-xl border border-slate-100">
           <div className="relative group">
-            <img
-              src={form.profileUrl || fallbackUrl}
-              alt="Profile"
-              className="w-20 h-20 rounded-full object-cover border-4 border-white shadow-md ring-1 ring-gray-100"
-            />
+            <Avatar src={form.profileUrl} name={form.name} alt="Organization logo" className="w-20 h-20 rounded-full object-cover border-4 border-white shadow-md ring-1 ring-gray-100 text-xl" />
             {form.profileUrl && (
               <button 
                 onClick={() => setForm(prev => ({...prev, profileUrl: ''}))}

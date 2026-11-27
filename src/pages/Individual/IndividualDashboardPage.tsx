@@ -1,3 +1,4 @@
+import { Avatar } from "../../components/Avatar";
 import axios from "axios";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowLeft, ArrowRight, BadgeCheck, BriefcaseBusiness, Clock3, CreditCard, Fingerprint, HandHeart, Inbox, LockKeyhole, Pencil, Plus, ShieldCheck, Trash2, UserRound, UsersRound } from "lucide-react";
@@ -666,11 +667,7 @@ export const IndividualDashboardPage: React.FC = () => {
                   <article key={applicationKey(application)} className="border border-[#DDE3E8] bg-white p-5">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="flex min-w-0 items-start gap-3">
-                        {application.profileUrl ? (
-                          <img src={application.profileUrl} alt="" className="h-11 w-11 rounded-full border border-[#DDE3E8] object-cover" />
-                        ) : (
-                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EAF2FE] text-[#1A73E8]"><UserRound size={20} /></span>
-                        )}
+                        <Avatar src={application.profileUrl} alt="" className="h-11 w-11 rounded-full border border-[#DDE3E8] object-cover" fallback={<span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EAF2FE] text-[#1A73E8]"><UserRound size={20} /></span>} />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-semibold">{application.firstname} {application.lastname}</h3>
@@ -742,11 +739,7 @@ export const IndividualDashboardPage: React.FC = () => {
                         return (
                           <article key={participant.id} className="border border-[#DDE3E8] bg-white p-5">
                             <div className="flex items-start gap-3">
-                              {participant.volunteer.profileUrl ? (
-                                <img src={participant.volunteer.profileUrl} alt="" className="h-10 w-10 rounded-full border border-[#DDE3E8] object-cover" />
-                              ) : (
-                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E7F4EA] text-[#287D3C]"><UserRound size={19} /></span>
-                              )}
+                              <Avatar src={participant.volunteer.profileUrl} alt="" className="h-10 w-10 rounded-full border border-[#DDE3E8] object-cover" fallback={<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E7F4EA] text-[#287D3C]"><UserRound size={19} /></span>} />
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <h4 className="font-semibold">{name || "Volunteer"}</h4>

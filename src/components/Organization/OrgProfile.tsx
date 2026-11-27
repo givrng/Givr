@@ -1,4 +1,5 @@
 import type {  OrganizationProfileProps, OrganizationProps, OrgContantProfileProps, OtpPurpose } from "../../interface/interfaces";
+import { Avatar } from "../Avatar";
 import { ChangePasswordModal, type ChangePasswordFormFields } from "../ChangePassword";
 
 import React, {  useState } from "react";
@@ -148,18 +149,10 @@ export default function OrganizationProfile({profile, onEditProfile, editOrgInfo
 
           <div className="flex items-center gap-6">
             {/* Initials when there's no photo: no third-party avatar service, which also receives the person's name */}
-            {profile.organizationContact.contactPersonProfileUrl ? (
-              <img
-                src={profile.organizationContact.contactPersonProfileUrl}
-                alt=""
-                className="w-24 h-24 rounded-full object-cover border"
-              />
-            ) : (
-              <span aria-hidden="true" className="flex w-24 h-24 shrink-0 items-center justify-center rounded-full border bg-green-50 text-2xl font-semibold text-green-700">
+            <Avatar src={profile.organizationContact.contactPersonProfileUrl} alt="" className="w-24 h-24 rounded-full object-cover border" fallback={<span aria-hidden="true" className="flex w-24 h-24 shrink-0 items-center justify-center rounded-full border bg-green-50 text-2xl font-semibold text-green-700">
                 {[profile.organizationContact.contactFirstname, profile.organizationContact.contactLastname]
                   .map((n) => n?.trim()?.[0] ?? "").join("").toUpperCase() || "?"}
-              </span>
-            )}
+              </span>} />
 
             <div className="text-sm">
               <p className="font-semibold text-base">
@@ -217,15 +210,7 @@ export default function OrganizationProfile({profile, onEditProfile, editOrgInfo
             <div className="flex-shrink-0 flex flex-col items-center gap-2">
               {/* Avatar */}
               <div className="relative w-20 h-20 rounded-xl overflow-hidden border border-ui bg-gray-100 flex items-center justify-center">
-                {org.profileUrl ? (
-                  <img
-                    src={org.profileUrl}
-                    alt={`${org.name} logo`}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <span className="text-2xl font-bold text-gray-400">{initials}</span>
-                )}
+                <Avatar src={org.profileUrl} alt={`${org.name} logo`} className="w-full h-full object-cover" fallback={<span className="text-2xl font-bold text-gray-400">{initials}</span>} />
               </div>
             </div> 
 

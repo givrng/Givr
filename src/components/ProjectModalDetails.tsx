@@ -1,3 +1,4 @@
+import { Avatar } from "./Avatar";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { creatorIndividualName, isIndividualLed, projectOrganization, projectParticipantCount, type InitiativeResources, type ProjectProps } from "../interface/interfaces";
@@ -89,7 +90,7 @@ const ProjectDetailsModal: React.FC<{ project: ProjectProps; checkEligibility?: 
           ) : isInitiative && (
             // Name and photo only: the API also sends the creator's email and phone, which must never be shown here
             <p className="mt-1 flex items-center gap-2 text-sm font-medium text-gray-500">
-              {individualPhoto && <img src={individualPhoto} alt="" className="h-6 w-6 rounded-full object-cover" />}
+              <Avatar src={individualPhoto} alt="" className="h-6 w-6 rounded-full object-cover" fallback={null} />
               {individualName ? <>Led by {individualName} · verified individual</> : "Led by a verified individual"}
             </p>
           )}

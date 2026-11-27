@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
+import { Avatar } from "../Avatar";
 import type {
   ParticipantProps,
   PagedModelParticipationDto,
@@ -363,15 +364,7 @@ export const CertificateManagement: React.FC = () => {
                     {/* Volunteer info */}
                     <div className="md:col-span-3 flex items-center gap-3 min-w-0">
                       <div className="h-10 w-10 rounded-full bg-gray-100 border border-gray-200 flex items-center justify-center shrink-0 overflow-hidden">
-                        {participant.volunteer.profileUrl ? (
-                          <img
-                            src={participant.volunteer.profileUrl}
-                            alt={volunteerName}
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <User size={18} className="text-gray-400" />
-                        )}
+                        <Avatar src={participant.volunteer.profileUrl} alt={volunteerName} className="h-full w-full object-cover" fallback={<User size={18} className="text-gray-400" />} />
                       </div>
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-gray-900 truncate">

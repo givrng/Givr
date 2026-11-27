@@ -1,3 +1,4 @@
+import { Avatar } from "../Avatar";
 import React, { useCallback,  useEffect,  useState,} from 'react';
 import { 
   Globe, 
@@ -111,11 +112,7 @@ export const useOrganizationView = ()=>{
                     {/* Logo / Profile Image */}
                     <div className="relative shrink-0">
                     <div className="h-40 w-40 rounded-3xl bg-gradient-to-br from-green-500 to-orange-600 flex items-center justify-center text-white overflow-hidden shadow-xl border-4 border-white">
-                        {profileUrl ? (
-                        <img src={profileUrl} alt={name} className="h-full w-full object-cover" />
-                        ) : (
-                        <Building2 size={64}/>
-                        )}
+                        <Avatar src={profileUrl} alt={name} className="h-full w-full object-cover" fallback={<Building2 size={64}/>} />
                     </div>
                     {status === 'VERIFIED' && (
                         <div className="absolute -bottom-3 -right-3 bg-blue-600 text-white p-2 rounded-full border-4 border-white shadow-lg">

@@ -1,3 +1,4 @@
+import { Avatar } from "./Avatar";
 import { useState } from "react";
 import type { CertificateDto, OtpPurpose, ProfileProps } from "../interface/interfaces";
 import { ChangePasswordModal, type ChangePasswordFormFields } from "./ChangePassword";
@@ -110,11 +111,7 @@ export default function ProfileAchievements({profile, onEditProfile, onVerifyIde
         <div className="flex flex-col  md:items-start gap-6">
           <div className="flex items-center gap-6">
             {/* Avatar */}
-            <img
-              src={profile.profileUrl}
-              alt={profile.firstname}
-              className="w-28 h-28 rounded-full object-cover border"
-            />
+            <Avatar src={profile.profileUrl} name={`${profile.firstname ?? ""} ${profile.lastname ?? ""}`} alt={profile.firstname} className="w-28 h-28 rounded-full object-cover border text-3xl" />
 
             {/* Info */}
 

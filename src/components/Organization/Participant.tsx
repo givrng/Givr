@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Avatar } from "../Avatar";
 import { 
   CheckCircle, 
   XCircle, 
@@ -84,11 +85,7 @@ export const ParticipantCard: React.FC<ParticipantCardComponentProps> = ({ parti
       <div className="flex flex-col sm:flex-row justify-between items-start gap-3 mb-5">
         <div className="flex gap-4 min-w-0">
           <div className="h-12 w-12 rounded-full bg-gray-100 flex items-center justify-center border border-gray-200 overflow-hidden shrink-0">
-             {volunteer.profileUrl ? (
-               <img src={volunteer.profileUrl} alt={volunteer.firstname} className="h-full w-full object-cover" />
-             ) : (
-               <User className="text-gray-400" size={24} />
-             )}
+             <Avatar src={volunteer.profileUrl} alt={volunteer.firstname} className="h-full w-full object-cover" fallback={<User className="text-gray-400" size={24} />} />
           </div>
           <div className="flex flex-col min-w-0">
             <h3 className="text-xl font-bold text-gray-900 leading-none mb-1 break-words">

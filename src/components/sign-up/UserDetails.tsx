@@ -1,3 +1,4 @@
+import { Avatar } from "../Avatar";
 import React, { useState, useCallback, } from "react";
 import Input from "../form/Input";
 import { Button } from "../ReuseableComponents";
@@ -124,10 +125,11 @@ const UserDetails:React.FC<{formData:FormFields; setFormData:(d: React.SetStateA
         let {state, lga, profileUrl,...rest} = formData;
         
         
+        // No photo: send none. The app shows initials; we no longer save a third-party avatar URL
         const payload = {...rest, location: {
           state, lga
         },
-        profileUrl: profileUrl || `https://avatar.iran.liara.run/username?username=${formData.firstname} + ${formData.lastname}`
+        ...(profileUrl ? { profileUrl } : {})
       }
     
        setFormPayload?.setFormPayload(prev=>({...prev, ...payload}))
@@ -209,11 +211,7 @@ const UserDetails:React.FC<{formData:FormFields; setFormData:(d: React.SetStateA
 
           
            <div className="flex items-center gap-6 p-4 rounded-xl bg-white/60 border border-gray-200">
-            <img
-                src={ formData.profileUrl || `https://avatar.iran.liara.run/username?username=${formData.firstname}+${formData.lastname}`}
-                alt="Profile"
-                className="w-24 h-24 rounded-full object-cover border shadow-sm"
-            />
+            <Avatar src={formData.profileUrl} name={`${formData.firstname ?? ""} ${formData.lastname ?? ""}`} alt="Profile" className="w-24 h-24 rounded-full object-cover border shadow-sm text-2xl" />
         
             <div className="flex flex-col gap-2">
               <span className="text-sm text-gray-600">

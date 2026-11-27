@@ -1,3 +1,4 @@
+import { Avatar } from "../Avatar"
 import { useEffect, useMemo, useState } from "react"
 import type { ParticipantProps,  ParticipationStatus,  ProjectProps, VolunteerApplicationProps } from "../../interface/interfaces"
 import { useConfirmAsk } from "../hooks/useConfirm"
@@ -90,15 +91,7 @@ const VolunteerCard:React.FC<{applicant:VolunteerApplicationProps, onApprove: (a
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-4">
             <div className="h-14 w-14 rounded-full bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
-              {applicant.profileUrl ? (
-                <img 
-                  src={applicant.profileUrl} 
-                  alt={applicant.firstname} 
-                  className="h-full w-full rounded-full object-cover"
-                />
-              ) : (
-                <User size={28} />
-              )}
+              <Avatar src={applicant.profileUrl} alt={applicant.firstname} className="h-full w-full rounded-full object-cover" fallback={<User size={28} />} />
             </div>
             <div>
               <h3 className="text-xl font-bold text-gray-900 leading-tight">

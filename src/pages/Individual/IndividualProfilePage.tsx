@@ -1,3 +1,4 @@
+import { Avatar } from "../../components/Avatar";
 
 import { PageLoader } from "../../components/icons";
 
@@ -122,9 +123,7 @@ export const IndividualProfileSignup: React.FC = () => {
             </div>
             <div className="mb-6 flex flex-col items-center gap-4 rounded-lg border border-dashed border-[#C3C6D4] bg-[#F8FAFC] p-4 sm:flex-row">
               <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#DDE3E8] bg-[#EAF2FE] text-[#1A73E8]">
-                {profile.profileUrl
-                  ? <img src={profile.profileUrl} alt="Profile photo preview" className="h-full w-full object-cover" />
-                  : <UserRound size={34} strokeWidth={1.5} />}
+                <Avatar src={profile.profileUrl} alt="Profile photo preview" className="h-full w-full object-cover" fallback={<UserRound size={34} strokeWidth={1.5} />} />
               </div>
               <div className="text-center sm:text-left">
                 <p className="text-sm font-semibold text-[#323338]">Profile photo</p>

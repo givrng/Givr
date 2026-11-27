@@ -1,3 +1,4 @@
+import { Avatar } from "../Avatar";
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import type {  location, ProfileProps, VolunteerProfileProps } from "../../interface/interfaces"
 import { Button } from "../ReuseableComponents"
@@ -184,11 +185,7 @@ export const EditProfile:React.FC<{onClose?:()=>void, profileProps: ProfileProps
     <form className="space-y-6" onSubmit={handleUpdate}>
         {/* Profile Image */}
         <div className="flex items-center gap-6">
-            <img
-                src={profile.profileUrl || "/avatar-placeholder.png"}
-                alt="Profile"
-                className="w-24 h-24 rounded-full object-cover border"
-            />
+            <Avatar src={profile.profileUrl} name={`${profile.firstname ?? ""} ${profile.lastname ?? ""}`} alt="Profile" className="w-24 h-24 rounded-full object-cover border text-2xl" />
 
             <div className="flex flex-col gap-2">
                 <span className="text-sm text-gray-600">

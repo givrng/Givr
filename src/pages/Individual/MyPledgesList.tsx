@@ -41,12 +41,11 @@ const errorMessage = (error: unknown) => {
 };
 
 /**
- * What the signed-in volunteer has pledged to other people's initiatives (GET /volunteer/donations).
- * Not /individual/donations: that one lists pledges made TO the caller's initiatives.
+ * What the signed-in person has pledged to other people's initiatives (GET /individual/donations).
  * Read-only: only the initiative's organizer can change a pledge's status.
  */
 export const MyPledgesList = () => {
-  const { API } = useAuthFetch("volunteer");
+  const { API } = useAuthFetch("individual");
   const api = useMemo(() => API(), [API]);
   const [pledges, setPledges] = useState<IndividualDonationProps[]>([]);
   const [page, setPage] = useState(0);

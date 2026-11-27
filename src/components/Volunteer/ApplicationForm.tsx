@@ -168,9 +168,11 @@ export const useApplicationForm = ()=>{
         const services = (resources?.services ?? [])
             .filter(service => applicationForm.serviceIds.includes(service.resourceId))
             .map(service => ({ resource: service.resource, resourceId: service.resourceId, quantity: 1 }))
+        // Nothing specific offered (just their time): backend rule is "Regular", with no lists
+        if (items.length === 0 && services.length === 0) return { applicationType: "Regular" }
         const givesTime = Boolean(applicationForm.isAvailable) || services.length > 0
         const applicationType = items.length === 0 ? "Time" : givesTime ? "Items_and_time" : "Items_Only"
-        // Shapes checked against dev (26 Nov): types that include time must always send `services`, even empty,
+        // Shapes checked against dev (26-27 Nov): types that include time must always send `services`, even empty,
         // or the API returns 500; `items` is only needed when there are some
         return {
             applicationType,
