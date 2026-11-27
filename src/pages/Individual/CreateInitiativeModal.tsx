@@ -1,3 +1,4 @@
+import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Clock3, Loader2, ShieldCheck, X } from "lucide-react";
 import { useLocation, useNavigate, useOutletContext, useParams } from "react-router-dom";
@@ -6,7 +7,7 @@ import { fieldsFromInitiative, type InitiativeFields } from "./initiativeFields"
 import type { InitiativesOutletContext } from "./IndividualDashboardPage";
 import { getVerificationState, VERIFY_IDENTITY_PATH } from "../../utils/verification";
 import useAuthFetch from "../../components/hooks/useAuthFetch";
-import type { IndividualInitiativeProps, PagedResponse } from "../../interface/interfaces";
+import type { IndividualInitiativeProps } from "../../interface/interfaces";
 
 /** Product rule: only drafts can be edited; published initiatives can't be changed */
 export const EDITABLE_STATUSES = new Set(["DRAFT"]);
@@ -14,33 +15,32 @@ export const EDITABLE_STATUSES = new Set(["DRAFT"]);
 type EditState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; id: number; initialValues: InitiativeFields };
 
 /** Loads the initiative being edited, plus its video URL, which the list endpoint leaves out */
-const useEditTarget = (enabled: boolean, initiativeId: number, known: IndividualInitiativeProps[]): EditState => {
+const useEditTarget = (enabled: boolean, initiativeId: number): EditState => {
   const { API: individualAPI } = useAuthFetch("individual");
-  const { API: volunteerAPI } = useAuthFetch("volunteer");
   const [state, setState] = useState<EditState>({ status: "loading" });
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
     (async () => {
       try {
-        let initiative = known.find((item) => item.id === initiativeId);
-        if (!initiative) {
-          const list = await individualAPI().get<PagedResponse<IndividualInitiativeProps>>("/initiative", { params: { status: "ALL", pageNum: 0, pageSize: 200 } });
-          initiative = list.data?.content?.find((item) => item.id === initiativeId);
-        }
-        if (!initiative) throw new Error("That initiative wasn't found in your initiatives.");
+        if (!Number.isSafeInteger(initiativeId) || initiativeId <= 0) throw new Error("That initiative wasn't found in your initiatives.");
+        // Always read the live record (creator-only endpoint): the list on screen may be stale
+        const { data: initiative } = await individualAPI().get<IndividualInitiativeProps>(`/initiative/${initiativeId}`);
+        if (!initiative || initiative.id !== initiativeId) throw new Error("That initiative wasn't found in your initiatives.");
         if (!EDITABLE_STATUSES.has(initiative.status)) throw new Error("Only drafts can be edited. This initiative has already been published.");
-        const resources = await volunteerAPI().get(`/initiative/${initiativeId}/resources`);
-        const videoUrl = typeof resources.data?.media?.mediaUrl === "string" ? resources.data.media.mediaUrl : initiative.media?.mediaUrl ?? "";
+        const videoUrl = typeof initiative.media?.mediaUrl === "string" ? initiative.media.mediaUrl : "";
         if (!cancelled) setState({ status: "ready", id: initiativeId, initialValues: fieldsFromInitiative(initiative, videoUrl) });
       } catch (error) {
-        if (!cancelled) setState({ status: "error", message: error instanceof Error && !("isAxiosError" in error) ? error.message : "We couldn't load this initiative. Please try again." });
+        if (cancelled) return;
+        const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+        const message = status === 404 || status === 400
+          ? "That initiative wasn't found in your initiatives."
+          : error instanceof Error && !axios.isAxiosError(error) ? error.message : "We couldn't load this initiative. Please try again.";
+        setState({ status: "error", message });
       }
     })();
     return () => { cancelled = true; };
-    // `known` only seeds the lookup; re-running on every list refresh would reset the form
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, initiativeId, individualAPI, volunteerAPI]);
+  }, [enabled, initiativeId, individualAPI]);
   return state;
 };
 
@@ -55,10 +55,10 @@ export const CreateInitiativeModal: React.FC<{ mode?: "create" | "edit" }> = ({ 
   const navigate = useNavigate();
   const routeLocation = useLocation();
   const dialogRef = useRef<HTMLDivElement>(null);
-  const { verificationStatus, verificationLoaded, onInitiativeCreated, initiatives } = useOutletContext<InitiativesOutletContext>();
+  const { verificationStatus, verificationLoaded, onInitiativeCreated } = useOutletContext<InitiativesOutletContext>();
   const isEdit = mode === "edit";
   const params = useParams();
-  const editTarget = useEditTarget(isEdit, Number(params.initiativeId), initiatives);
+  const editTarget = useEditTarget(isEdit, Number(params.initiativeId));
   const identityState = getVerificationState(verificationStatus);
   const isVerified = identityState === "verified";
   // Show the form while the status loads, then swap to the gate if they aren't verified

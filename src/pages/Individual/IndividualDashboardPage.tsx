@@ -10,8 +10,8 @@ import { DashboardHeader } from "../../components/dashboardHeader";
 import useAuthFetch from "../../components/hooks/useAuthFetch";
 import { useConfirmAsk } from "../../components/hooks/useConfirm";
 import { getVerificationState, VERIFY_IDENTITY_PATH } from "../../utils/verification";
-import { MyPledgesList } from "./MyPledgesList";
 import { EDITABLE_STATUSES } from "./CreateInitiativeModal";
+import { MyPledgesList } from "./MyPledgesList";
 import { Modal } from "../../components/hooks/useModal";
 import ProjectDetailsModal from "../../components/ProjectModalDetails";
 import { applicationIdOf } from "../../interface/interfaces";
@@ -79,9 +79,9 @@ export const IndividualDashboardPage: React.FC = () => {
   const routeLocation = useLocation();
   // Back from Paystack after paying a publishing fee: open My initiatives and confirm the outcome there
   const [publishReturnId, setPublishReturnId] = useState<number | null>(() => readPublishedParam(routeLocation.search));
+  const [contributionView, setContributionView] = useState<"received" | "given">("received");
   const [activeTab, setActiveTab] = useState<DashboardTab>(() => readPublishedParam(routeLocation.search) != null ? "My initiatives" : "Overview");
   // Contributions has two sides: pledges received for my initiatives, and pledges I've made to others
-  const [contributionView, setContributionView] = useState<"received" | "given">("received");
   const [initiatives, setInitiatives] = useState<IndividualInitiativeProps[]>([]);
   // The initiative open in the "View" details modal
   const [viewingInitiative, setViewingInitiative] = useState<IndividualInitiativeProps | null>(null);
@@ -246,7 +246,7 @@ export const IndividualDashboardPage: React.FC = () => {
       const result = await publishInitiative(individualApi, initiative.id);
       if (result.kind === "payment_required") {
         const pay = await confirmAsk({
-          question: `You've used your free publish, so publishing this initiative costs ${fee ?? "a publishing fee"}. You'll pay securely on Paystack, then come back here. Continue to payment?`,
+          question: `You've used your free publish, so ${fee ? `publishing this initiative costs ${fee}` : "this initiative has a publishing fee"}. You'll pay securely on Paystack, then come back here. Continue to payment?`,
           trueAnswer: "Continue to Paystack",
           falseAnswer: "Not now",
         });
@@ -788,11 +788,11 @@ export const IndividualDashboardPage: React.FC = () => {
                 </button>
               ))}
             </div>
-            {contributionView === "given" ? <MyPledgesList api={individualApi} /> : <>
+            {contributionView === "given" ? <MyPledgesList /> : <>
             <div className="mb-4 flex items-center justify-between gap-4">
               <div>
                 <h2 className="text-lg font-semibold">Donations to your initiatives</h2>
-                <p className="mt-1 text-sm text-[#676879]">Review volunteer pledges of physical items and update their status.</p>
+                <p className="mt-1 text-sm text-[#676879]">Review what volunteers have pledged (items and services) and update each pledge's status.</p>
               </div>
               <button type="button" onClick={() => void loadDonations(donationPage)} disabled={donationsLoading} className="text-sm font-semibold text-[#1A73E8] hover:underline disabled:opacity-50">
                 Refresh

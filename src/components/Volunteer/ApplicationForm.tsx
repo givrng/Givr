@@ -170,7 +170,13 @@ export const useApplicationForm = ()=>{
             .map(service => ({ resource: service.resource, resourceId: service.resourceId, quantity: 1 }))
         const givesTime = Boolean(applicationForm.isAvailable) || services.length > 0
         const applicationType = items.length === 0 ? "Time" : givesTime ? "Items_and_time" : "Items_Only"
-        return { applicationType, items, services }
+        // Shapes checked against dev (26 Nov): types that include time must always send `services`, even empty,
+        // or the API returns 500; `items` is only needed when there are some
+        return {
+            applicationType,
+            ...(items.length ? { items } : {}),
+            ...(applicationType === "Items_Only" ? {} : { services }),
+        }
     }
 
     const validateForm = ():boolean=>{
@@ -220,7 +226,12 @@ export const useApplicationForm = ()=>{
             try {
                 // Allow-list the fields both endpoints accept, rather than sending local form state
                 const { projectId, aboutMe, reason, mySkills, isAvailable, additionalInfo, phoneNumber } = applicationForm
-                const base = { projectId, aboutMe, reason, mySkills, isAvailable, additionalInfo, phoneNumber }
+                // Optional fields are left out when empty: the API returns 500 for "mySkills": [] (reported to the backend)
+                const base = {
+                    projectId, aboutMe, reason, isAvailable, phoneNumber,
+                    ...(mySkills?.length ? { mySkills } : {}),
+                    ...(additionalInfo?.trim() ? { additionalInfo } : {}),
+                }
                 if(isInitiative)
                     await API().post("/initiative/apply", { ...base, ...buildInitiativeContribution() });
                 else
@@ -228,15 +239,17 @@ export const useApplicationForm = ()=>{
                 sessionStorage.removeItem(sessionId)
                 await alertMessage("Your application has been submitted successfully")
                 onCancel();
-            } catch (err: any) {
-                let status = err?.response?.status
-                let errMsg = err?.response?.data?.message
+            } catch (err: unknown) {
+                const response = (err as { response?: { status?: number; data?: { message?: unknown } } })?.response
+                const status = response?.status
+                const errMsg = response?.data?.message
                 if(status == 400){
-                    alertMessage(typeof errMsg == "string" ? errMsg : "Some of your details couldn't be accepted. Please review the form and try again.")
+                    alertMessage(typeof errMsg == "string" ? errMsg : "Some of your details couldn't be accepted. Please review the form and try again.", { tone: "error" })
                 }else if (status == 409){
-                    alertMessage("Your application has been submitted already")
+                    alertMessage(`You've already applied to this ${listing}.`, { tone: "error" })
                 }else
-                    alertMessage("Your application Submission failed")
+                    // Server or network failure: the form stays filled in, so they can simply retry
+                    alertMessage("We couldn't submit your application because of a problem on our side. Your answers are still here, so please try again in a moment.", { tone: "error" })
                 
             }finally{
                 setIsLoading(false)

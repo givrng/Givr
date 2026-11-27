@@ -1,5 +1,6 @@
-import axios, { type AxiosInstance } from "axios";
-import { useCallback, useEffect, useState } from "react";
+import axios from "axios";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import useAuthFetch from "../../components/hooks/useAuthFetch";
 import { CheckCircle2, Clock3, HandHeart, Package, XCircle } from "lucide-react";
 import type { IndividualDonationProps, IndividualDonationStatus, PagedResponse } from "../../interface/interfaces";
 
@@ -35,14 +36,18 @@ const DONOR_STATUS: Record<IndividualDonationStatus, { label: string; hint: stri
 
 const errorMessage = (error: unknown) => {
   const data = axios.isAxiosError(error) ? (error.response?.data as { message?: unknown } | undefined) : undefined;
-  return typeof data?.message === "string" ? data.message : "Could not load your pledges.";
+  if (typeof data?.message === "string") return data.message;
+  return "We couldn't load your pledges right now. Please try again later.";
 };
 
 /**
- * Items the signed-in user has pledged to other people's initiatives (GET /individual/donations).
+ * What the signed-in volunteer has pledged to other people's initiatives (GET /volunteer/donations).
+ * Not /individual/donations: that one lists pledges made TO the caller's initiatives.
  * Read-only: only the initiative's organizer can change a pledge's status.
  */
-export const MyPledgesList = ({ api }: { api: AxiosInstance }) => {
+export const MyPledgesList = () => {
+  const { API } = useAuthFetch("volunteer");
+  const api = useMemo(() => API(), [API]);
   const [pledges, setPledges] = useState<IndividualDonationProps[]>([]);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -72,7 +77,7 @@ export const MyPledgesList = ({ api }: { api: AxiosInstance }) => {
       <div className="mb-4 flex items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold">Your pledges</h2>
-          <p className="mt-1 text-sm text-[#676879]">Items you've offered to other people's initiatives, and where each one stands.</p>
+          <p className="mt-1 text-sm text-[#676879]">Items and services you've offered to other people's initiatives, and where each one stands.</p>
         </div>
         <button type="button" onClick={() => void load(page)} disabled={loading} className="text-sm font-semibold text-[#1A73E8] hover:underline disabled:opacity-50">
           Refresh
@@ -86,8 +91,8 @@ export const MyPledgesList = ({ api }: { api: AxiosInstance }) => {
       ) : pledges.length === 0 && !error ? (
         <div className="border border-dashed border-[#C3C6D4] bg-white px-6 py-12 text-center">
           <HandHeart className="mx-auto text-[#34A853]" size={30} aria-hidden />
-          <h3 className="mt-4 text-lg font-semibold">You haven't pledged any items yet</h3>
-          <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#676879]">When you apply to an initiative and offer items, your pledges show up here so you can follow them.</p>
+          <h3 className="mt-4 text-lg font-semibold">You haven't pledged anything yet</h3>
+          <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#676879]">When you apply to an initiative and offer items or services, your pledges show up here so you can follow them.</p>
         </div>
       ) : (
         <ul className="space-y-3">
