@@ -3,6 +3,17 @@ import { projectStatuses, type DashboardProps, type OrganizationProps, type Orga
 import { Banner, MetricCard, OrganizationCard, ProjectCard, RadioButton } from "../ReuseableComponents";
 import useAuthFetch from "../hooks/useAuthFetch";
 import { useOrganizationView } from "./ViewOrganization";
+import { getVerificationState, type VerificationState } from "../../utils/verification";
+
+// Only verified individuals can create initiatives, so the Initiatives entry point says so up front.
+// Unknown (still loading, or the profile call failed) keeps the neutral wording rather than guessing.
+const INITIATIVES_SUBTITLE: Record<VerificationState | "unknown", string> = {
+    verified: "Start and manage your own initiatives",
+    unverified: "Verified accounts only. Verify your identity to start one",
+    in_review: "Your verification is in review. You can start once approved",
+    failed: "Verification didn't go through. Try again to start one",
+    unknown: "Start and manage your own initiatives",
+};
 // import useAuthFetch from "../hooks/useAuthFetch";
 
 const Dashboard:React.FC<DashboardProps> = ({metrics, triggerAction, orgTriggerAction, hasMounted, profileCompleted})=>{
@@ -11,6 +22,7 @@ const Dashboard:React.FC<DashboardProps> = ({metrics, triggerAction, orgTriggerA
     const [projects, setProjects] = useState<ProjectProps[]>([])
     const [organizations, setOrganizations] = useState<OrganizationProps[]>([])
     const [selectedProjectCategory, setSelectedProjectCategory] = useState("")
+    const [identityState, setIdentityState] = useState<VerificationState | "unknown">("unknown")
 
     // ------------- View organization properties start ----------------
     // Hook to render the details of a specific organization
@@ -24,9 +36,21 @@ const Dashboard:React.FC<DashboardProps> = ({metrics, triggerAction, orgTriggerA
         hasMounted()
     }, [])
 
+    // Volunteers only: read verification so the Initiatives action can say whether they can create one yet
+    useEffect(()=>{
+        if(!triggerAction) return
+        let cancelled = false
+        API().get<{ verificationStatus?: string | null }>("/profile")
+            .then((response)=>{ if(!cancelled) setIdentityState(getVerificationState(response.data?.verificationStatus)) })
+            .catch(()=>{ /* keep the neutral wording */ })
+        return ()=>{ cancelled = true }
+        // Once per mount: API() is a new function every render, so listing it would refetch on every render
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+
     let quickActions = new Map<OrganizationQuickActions|VolunteerQuickActions, string>(); 
     if(triggerAction){
-        quickActions.set("Initiatives", "Start and manage your own initiatives")
+        quickActions.set("Initiatives", INITIATIVES_SUBTITLE[identityState])
         quickActions.set("View Organizations", "View Organizations")
         quickActions.set("Update Profile", "Update Profile")
     }else{
