@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { LucideMinus, LucidePlus, LucideSend, LucideX } from 'lucide-react';
 import { useConfirmAsk } from '../hooks/useConfirm';
 import useAuthFetch from '../hooks/useAuthFetch';
 import { useAlert } from '../hooks/useAlert';
 import { LoadingEffect } from '../icons';
+import { Dialog, DialogBody, DialogFooter } from '../Dialog';
 import { isValidPhoneNumber, PHONE_MAX_DIGITS, PHONE_MIN_DIGITS, sanitizePhoneInput } from '../../utils/phone';
 import { parseQuantity } from '../../utils/items';
 import { isIndividualLed, type InitiativeResource, type InitiativeResources, type ProjectType } from '../../interface/interfaces';
@@ -11,7 +12,7 @@ import { isIndividualLed, type InitiativeResource, type InitiativeResources, typ
 /**
  * Interface for the component props
  */
-interface ApplicationFormProps {
+export interface ApplicationFormProps {
   onCancel: () => void;
   organization?: string;
   projectId: number;
@@ -48,15 +49,11 @@ interface FieldConfig {
   required?: boolean;
 }
 
-export const useApplicationForm = ()=>{
-
-    const [isOpen, setIsOpen] = useState(false)
-    const [applicationProps, setApplicationProps] = useState<ApplicationFormProps>()
-        /**
-     * Prompts volunteer to provide their reason for applying for a project.
-     * Refactored with TypeScript for robust type checking.
-     */
-    const ApplicationForm: React.FC<ApplicationFormProps> = ({ onCancel, organization,  projectId, projectType = "Organization" }) => {
+/**
+ * The application form, shown in a dialog for both organization projects and initiatives.
+ * Defined at module level (not inside the hook) so re-renders of the page never remount it mid-typing.
+ */
+export const ApplicationForm: React.FC<ApplicationFormProps> = ({ onCancel, organization,  projectId, projectType = "Organization" }) => {
     const isInitiative = isIndividualLed(projectType)
     // Initiatives are run by a person, not an organization: every message says who will actually read it
     const listing = isInitiative ? "initiative" : "project"
@@ -294,25 +291,14 @@ export const useApplicationForm = ()=>{
     ];
 
     return (
-        <div className="max-w-5xl mt-2 mx-auto bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
-           {isLoading &&  <LoadingEffect message='Submitting your application'/>}
-        {/* Header */}
-        <div className="bg-slate-50 px-6 py-4 border-b border-gray-100 flex justify-between items-center">
-            <div>
-            <h2 className="text-lg font-bold text-gray-900 leading-tight">{isInitiative ? "Initiative application" : "Project application"}</h2>
-            <p className="text-xs text-gray-500 mt-0.5">Applying to {organization || `this ${listing}`}</p>
-            </div>
-            <button 
-            type="button"
-            onClick={handleCancel}
-            className="p-2 hover:bg-gray-200 rounded-full transition-colors text-gray-400 hover:text-gray-600"
-            aria-label="Close"
-            >
-            <LucideX size={20} />
-            </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <Dialog
+            title={isInitiative ? "Initiative application" : "Project application"}
+            description={`Applying to ${organization || `this ${listing}`}`}
+            onClose={() => { if (!isLoading) void handleCancel() }}
+        >
+        {isLoading && <div role="status" className="absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] bg-slate-900/60 text-sm font-semibold text-white"><LoadingEffect message='Submitting your application'/></div>}
+        <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
+        <DialogBody className="space-y-5">
 
             {/* Phone Number */}
             <div className="space-y-1.5">
@@ -561,8 +547,9 @@ export const useApplicationForm = ()=>{
             </div>
             </div>
 
-            {/* Form Actions */}
-            <div className="flex items-center gap-3 pt-2">
+        </DialogBody>
+            {/* Form Actions: pinned to the bottom so Submit is always in reach */}
+            <DialogFooter>
             <button
                 type="button"
                 onClick={handleCancel}
@@ -577,22 +564,10 @@ export const useApplicationForm = ()=>{
                 <LucideSend size={16} />
                 Submit Application
             </button>
-            </div>
+            </DialogFooter>
         </form>
         <AlertDialog/>
         <ConfirmDialog/>
-        </div>
+        </Dialog>
     );
-    };
-
-    const openApplicationForm = useCallback((applicationProps: ApplicationFormProps)=>{
-        setIsOpen(true)
-        setApplicationProps(applicationProps)
-    }, [])
-
-    const ApplicationModal = ()=>(
-        isOpen &&applicationProps? <ApplicationForm onCancel={applicationProps?.onCancel} projectId={applicationProps?.projectId} organization={applicationProps?.organization} projectType={applicationProps?.projectType}/> : null
-    )
-
-    return {openApplicationForm, ApplicationModal}
-}
+};

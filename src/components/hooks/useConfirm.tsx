@@ -29,7 +29,7 @@ export const useConfirmAsk = ({isOrg=false})=>{
     return (
       <>
         <div className="fixed inset-0 bg-black/30 z-40" aria-hidden="true" />
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div data-dialog-layer="nested" className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="transform bg-blue-50 p-6 rounded-xl shadow-xl w-full max-w-sm border border-blue-100">
 
             <div className="flex justify-between items-center mb-4">

@@ -23,7 +23,7 @@ export function useAlert({isOrg=false}: {isOrg?:boolean}){
 
     const SuccessAlert:React.FC<{onClose:()=>void, message:string, tone:"success" | "error"}> = ({onClose, message, tone})=>{
         useScrollLock(true)
-        return <div className="fixed z-10 top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-white p-6 rounded-xl shadow-xl w-full max-w-sm border border-gray-200">
+        return <div data-dialog-layer="nested" className="fixed z-10 top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-white p-6 rounded-xl shadow-xl w-full max-w-sm border border-gray-200">
         
         <div className="flex justify-between items-center mb-4">
             <div className="flex items-center">

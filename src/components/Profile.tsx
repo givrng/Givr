@@ -13,12 +13,20 @@ type ProfilePageProps = {
   editing?: boolean;
   /** Open straight on the identity verification form (from the Initiatives page) */
   verifying?: boolean;
+  /** Increases each time a "Verify my identity" link is followed, so the form opens even if this page is already showing */
+  verifyRequest?: number;
 };
 
-export const ProfilePage:React.FC<ProfilePageProps> = ({editing = false, verifying = false})=> {
+export const ProfilePage:React.FC<ProfilePageProps> = ({editing = false, verifying = false, verifyRequest = 0})=> {
 
   const [isEditing, setIsEditing] = useState(editing)
   const [isVerifying, setIsVerifying] = useState(verifying)
+  const [handledVerifyRequest, setHandledVerifyRequest] = useState(verifyRequest)
+  // Adjust state during render (React's recommended pattern) rather than in an effect, to avoid a flash of the profile
+  if (verifyRequest !== handledVerifyRequest) {
+    setHandledVerifyRequest(verifyRequest)
+    if (verifyRequest > 0) { setIsEditing(false); setIsVerifying(true) }
+  }
   const [profile, setProfile] = useState<ProfileProps>({
     skills:[],
     rating: 5

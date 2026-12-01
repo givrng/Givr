@@ -1,5 +1,5 @@
 import { BriefcaseIcon, ClockIcon, ShieldIcon, StarIcon } from "../../components/icons"
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import UserDashboardInformation from "../../components/Volunteer/userDashBoardInfo";
 import Dashboard from "../../components/Volunteer/dashboard";
 
@@ -17,9 +17,10 @@ import { useSocketConnection } from "../../components/Chat/socketConnection";
 
 export const DashboardPage = () => {
     const [searchParams, setSearchParams] = useSearchParams()
-    // Deep link from the Initiatives page: open the profile on the identity verification form
-    const [startVerifying] = useState(() => searchParams.get("verify") === "identity")
-    const [active, setActive] = useState<NavTypes>(startVerifying ? "Profile & Achievements" : "Dashboard");
+    // ?verify=identity (from the Initiatives page, or a "Verify my identity" link anywhere in the app) opens the
+    // profile on the identity verification form. Counted, so every click opens it, not only the first page load
+    const [verifyRequest, setVerifyRequest] = useState(() => searchParams.get("verify") === "identity" ? 1 : 0)
+    const [active, setActive] = useState<NavTypes>(verifyRequest > 0 ? "Profile & Achievements" : "Dashboard");
     const [dashboardIsMounted, setDashboardIsMounted] = useState(false)
     const navigate = useNavigate()
     const [volunteerDashboard, setVolunteerDashboard] = useState<VolunteerDashboardProps>({
@@ -165,15 +166,30 @@ export const DashboardPage = () => {
         }))
     }, [volunteerDashboard])
 
-    const {openModal, ModalComponent} = useGenericModal()
+    const {openModal, ModalComponent, closeModal} = useGenericModal()
 
-    // Drop the one-off ?verify flag so a refresh or back navigation doesn't reopen the form
+    // Links to ?verify=identity can come from inside this page (e.g. a project pop-up), where the page is already
+    // mounted, so react to the URL changing rather than reading it once. Then drop the one-off flag so a refresh
+    // or back navigation doesn't reopen the form
+    const wantsVerification = searchParams.get("verify") === "identity"
+    const isFirstVerifyCheck = useRef(true)
     useEffect(()=>{
+        const firstCheck = isFirstVerifyCheck.current
+        isFirstVerifyCheck.current = false
         if(!searchParams.has("verify")) return
-        const next = new URLSearchParams(searchParams)
-        next.delete("verify")
-        setSearchParams(next, { replace: true })
-    }, [])
+        if(wantsVerification && !firstCheck){
+            // The first load already opened it through the initial state
+            closeModal()
+            setActive("Profile & Achievements")
+            setVerifyRequest(count => count + 1)
+        }
+        if(wantsVerification) window.scrollTo({ top: 0 })
+        setSearchParams(prev => {
+            const next = new URLSearchParams(prev)
+            next.delete("verify")
+            return next
+        }, { replace: true })
+    }, [searchParams, wantsVerification, closeModal, setSearchParams])
     const {alertMessage, AlertDialog} = useAlert({isOrg: false})
     useEffect(()=>{
        ( async ()=>{
@@ -184,8 +200,12 @@ export const DashboardPage = () => {
                 const response = await API().get(`/projects/${projectId}`)
                 let project = response.data as ProjectProps
                 openModal(<ProjectCard {...project}/>, ()=>{
-                    searchParams.delete("project")
-                    setSearchParams(searchParams)
+                    // Read the current URL, not the one from page load, so other params (e.g. ?verify) aren't brought back
+                    setSearchParams(prev => {
+                        const next = new URLSearchParams(prev)
+                        next.delete("project")
+                        return next
+                    }, { replace: true })
                 })
             }catch{
                 alertMessage("Failed to fetch project")
@@ -203,7 +223,7 @@ export const DashboardPage = () => {
                 {active == "Dashboard" && <Dashboard metrics={metrics} triggerAction={quickAction} hasMounted={()=>setDashboardIsMounted(!dashboardIsMounted)} profileCompleted={volunteerDashboard.profileCompleted}/>}
                 {active == "Find Opportunities" && <ProjectHub />}
                 {active == "My Volunteering" && <MyVolunteering/>}
-                {active == "Profile & Achievements" && <ProfilePage verifying={startVerifying}/>}
+                {active == "Profile & Achievements" && <ProfilePage verifying={verifyRequest > 0} verifyRequest={verifyRequest}/>}
             </div>
             <ModalComponent/>
             <AlertDialog/>

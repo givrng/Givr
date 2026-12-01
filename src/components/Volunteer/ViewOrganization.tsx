@@ -20,7 +20,7 @@ import type { OrganizationProps, ProjectProps } from '../../interface/interfaces
 import useAuthFetch from '../hooks/useAuthFetch';
 import {  Button, InfoCell } from '../ReuseableComponents';
 import { GroupIcon } from '../icons';
-import { useApplicationForm } from './ApplicationForm';
+import { useApplicationForm } from './useApplicationForm';
 import { useImageViewer } from '../hooks/useImageViewer';
 import { downloadFile } from '../../utils/fileDownload';
 import { formatDisplayDate } from '../../utils/date';
@@ -311,7 +311,8 @@ export const useOrganizationView = ()=>{
 
         return (
             <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-slate-200 hover:border-indigo-400 hover:shadow-xl hover:shadow-indigo-500/5 transition-all duration-300 group flex flex-col h-full">
-               {applicationFormOpen? <ApplicationModal/>: <>
+               {applicationFormOpen && <ApplicationModal/>}
+               <>
                     {flierUrl && (
                         <div className="group/img relative -mx-8 -mt-8 mb-6 overflow-hidden rounded-t-[2rem] cursor-pointer">
                             <img
@@ -365,7 +366,7 @@ export const useOrganizationView = ()=>{
                     </div>
                     }
                     
-                </>}
+                </>
                 <ImageViewerModal/>
             </div>
         );
