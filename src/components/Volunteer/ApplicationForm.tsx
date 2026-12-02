@@ -425,7 +425,8 @@ export const ApplicationForm: React.FC<ApplicationFormProps> = ({ onCancel, orga
                     <ul className="flex flex-wrap gap-2">
                     {resources.services.map(service => {
                         const selected = applicationForm.serviceIds.includes(service.resourceId)
-                        // Filled: no new offers (one already selected in a saved draft can still be removed)
+                        // Services count approved volunteers (delivered on the day, so no fulfilment step). Once enough are
+                        // approved, no new offers; one already selected in a saved draft can still be removed
                         const filled = resourceProgress(service).complete
                         return (
                         <li key={service.resourceId}>

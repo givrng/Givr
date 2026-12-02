@@ -156,11 +156,11 @@ export interface InitiativeResource{
   resourceId:string;
   /** How many are needed (people for services) */
   quantity:number;
-  /** How many have actually been received (fulfilled pledges only, not promises). Response-only: never send it back */
+  /** Items: how many were actually received (fulfilled pledges only). Services: how many volunteers were approved. Response-only: never send it back */
   quantityDonated?:number;
 }
 
-/** Received-so-far against needed, for progress bars and pledge limits. Safe with missing or odd values */
+/** Counted-so-far (received items, or approved people for services) against needed. Safe with missing or odd values */
 export const resourceProgress = (need: Pick<InitiativeResource, "quantity" | "quantityDonated">) => {
   const needed = Math.max(0, Math.trunc(Number(need.quantity)) || 0);
   const received = Math.max(0, Math.trunc(Number(need.quantityDonated)) || 0);
