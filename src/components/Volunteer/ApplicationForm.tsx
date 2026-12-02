@@ -120,10 +120,15 @@ export const ApplicationForm: React.FC<ApplicationFormProps> = ({ onCancel, orga
     };
 
     /**
-     * Item pledges: volunteers can only pledge items the initiative asked for, up to the quantity needed
+     * Item pledges: volunteers can only pledge items the initiative asked for, up to what's still needed.
+     * Only items actually received (fulfilled pledges) count towards the need, and the backend trims a larger
+     * pledge to the remainder anyway, so the form caps it up front instead of changing it silently.
      */
+    const stillNeeded = (need: InitiativeResource) => resourceProgress(need).remaining
+
     const toggleItemPledge = (need: InitiativeResource) => {
         const isSelected = applicationForm.itemPledges.some(item => item.resourceId === need.resourceId)
+        if (!isSelected && stillNeeded(need) < 1) return
         setApplicationForm(prev => ({
             ...prev,
             itemPledges: isSelected
@@ -137,7 +142,7 @@ export const ApplicationForm: React.FC<ApplicationFormProps> = ({ onCancel, orga
         setApplicationForm(prev => ({
             ...prev,
             itemPledges: prev.itemPledges.map(item =>
-                item.resourceId === need.resourceId ? { ...item, quantity: Math.min(Math.max(quantity, 0), need.quantity) } : item)
+                item.resourceId === need.resourceId ? { ...item, quantity: Math.min(Math.max(quantity, 0), stillNeeded(need)) } : item)
         }))
         setItemsError(undefined)
     }
@@ -159,7 +164,7 @@ export const ApplicationForm: React.FC<ApplicationFormProps> = ({ onCancel, orga
         const itemNeeds = resources?.items ?? []
         const items = applicationForm.itemPledges.flatMap(pledge => {
             const need = itemNeeds.find(item => item.resourceId === pledge.resourceId)
-            const quantity = need ? Math.min(pledge.quantity, need.quantity) : 0
+            const quantity = need ? Math.min(pledge.quantity, stillNeeded(need)) : 0
             return need && quantity >= 1 ? [{ resource: need.resource, resourceId: need.resourceId, quantity }] : []
         })
         // Each volunteer counts as one person towards a service need
@@ -420,11 +425,13 @@ export const ApplicationForm: React.FC<ApplicationFormProps> = ({ onCancel, orga
                     <ul className="flex flex-wrap gap-2">
                     {resources.services.map(service => {
                         const selected = applicationForm.serviceIds.includes(service.resourceId)
+                        // Filled: no new offers (one already selected in a saved draft can still be removed)
+                        const filled = resourceProgress(service).complete
                         return (
                         <li key={service.resourceId}>
-                            <button type="button" aria-pressed={selected} onClick={() => toggleService(service.resourceId)}
-                                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${selected ? 'border-blue-600 bg-blue-600 text-white' : 'border-gray-300 bg-white text-gray-700 hover:border-blue-400'}`}>
-                                {service.resource} <span className="font-normal opacity-75">· {resourceProgress(service).complete ? "fully pledged" : `${resourceProgress(service).remaining} more needed`}</span>
+                            <button type="button" aria-pressed={selected} disabled={filled && !selected} onClick={() => toggleService(service.resourceId)}
+                                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-blue-600 bg-blue-600 text-white' : 'border-gray-300 bg-white text-gray-700 hover:border-blue-400'}`}>
+                                {service.resource} <span className="font-normal opacity-75">· {filled ? "no longer needed" : `${resourceProgress(service).remaining} more needed`}</span>
                             </button>
                         </li>
                         )
@@ -444,13 +451,15 @@ export const ApplicationForm: React.FC<ApplicationFormProps> = ({ onCancel, orga
                 {resources.items.map((need) => {
                     const pledge = applicationForm.itemPledges.find(item => item.resourceId === need.resourceId)
                     const inputId = `pledge-${need.resourceId}`
+                    const remaining = stillNeeded(need)
                     return (
                     <li key={need.resourceId} className={`rounded-xl border bg-white p-3 transition-colors ${pledge ? 'border-blue-300 bg-blue-50/50' : 'border-gray-200'}`}>
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                        <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
-                            <input type="checkbox" className="mt-1 accent-blue-600" checked={Boolean(pledge)} onChange={() => toggleItemPledge(need)} />
+                        <label className={`flex min-w-0 flex-1 items-start gap-3 ${remaining < 1 && !pledge ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
+                            <input type="checkbox" className="mt-1 accent-blue-600" checked={Boolean(pledge)} disabled={remaining < 1 && !pledge} onChange={() => toggleItemPledge(need)} />
                             <span className="min-w-0">
                             <span className="block text-sm font-semibold text-gray-800 break-words">{need.resource}</span>
+                            <span className="block text-xs text-gray-500">{remaining < 1 ? "No longer needed: all received" : `${remaining.toLocaleString()} still needed`}</span>
                             <NeedProgress need={need} className="mt-1 !items-start" />
                             </span>
                         </label>
@@ -463,10 +472,10 @@ export const ApplicationForm: React.FC<ApplicationFormProps> = ({ onCancel, orga
                             </button>
                             <label htmlFor={inputId} className="sr-only">Quantity</label>
                             <input id={inputId} type="text" inputMode="numeric" value={pledge.quantity || ''}
-                                onChange={(e) => setItemQuantity(need, parseQuantity(e.target.value, need.quantity))}
+                                onChange={(e) => setItemQuantity(need, parseQuantity(e.target.value, stillNeeded(need)))}
                                 aria-invalid={Boolean(itemsError) && pledge.quantity < 1}
                                 className="h-8 w-14 rounded-lg border border-gray-200 bg-white text-center text-sm text-gray-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20" />
-                            <button type="button" aria-label="Increase quantity" disabled={pledge.quantity >= need.quantity}
+                            <button type="button" aria-label="Increase quantity" disabled={pledge.quantity >= stillNeeded(need)}
                                 onClick={() => setItemQuantity(need, pledge.quantity + 1)}
                                 className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 disabled:opacity-40">
                                 <LucidePlus size={14} />

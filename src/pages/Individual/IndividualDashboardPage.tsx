@@ -672,15 +672,15 @@ export const IndividualDashboardPage: React.FC = () => {
                           {" · "}{projectParticipantCount(initiative)} participants
                         </p>
                         {((initiative.services?.length ?? 0) > 0 || (initiative.items?.length ?? 0) > 0) && (
-                          <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="What this initiative needs, pledged so far out of needed">
+                          <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="What this initiative needs: received so far out of needed">
                             {initiative.services?.map((service) => (
                               <li key={`s-${service.resourceId ?? service.resource}`} className="rounded-full bg-[#EAF2FE] px-2.5 py-1 text-xs font-medium text-[#1A73E8]">
-                                {service.resource} · {resourceProgress(service).pledged}/{resourceProgress(service).needed}
+                                {service.resource} · {resourceProgress(service).received}/{resourceProgress(service).needed}
                               </li>
                             ))}
                             {initiative.items?.map((item) => (
                               <li key={`i-${item.resourceId ?? item.resource}`} className="rounded-full bg-[#E8F5EC] px-2.5 py-1 text-xs font-medium text-[#287D3C]">
-                                {item.resource} · {resourceProgress(item).pledged}/{resourceProgress(item).needed}
+                                {item.resource} · {resourceProgress(item).received}/{resourceProgress(item).needed}
                               </li>
                             ))}
                           </ul>
