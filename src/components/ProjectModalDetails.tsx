@@ -6,6 +6,7 @@ import { formatDisplayDate } from "../utils/date";
 import useAuthFetch from "./hooks/useAuthFetch";
 import { eligibilityMessage, getInitiativeEligibility, type InitiativeEligibility } from "../utils/initiativeEligibility";
 import { VERIFY_IDENTITY_PATH } from "../utils/verification";
+import { NeedProgress } from "./NeedProgress";
 import { ListingTypeTag } from "./ListingTypeTag";
 
 const DetailRow: React.FC<{ label: string; children: ReactNode }> = ({ label, children }) => (
@@ -208,7 +209,7 @@ const InitiativeNeeds: React.FC<{ resources: ResourcesState }> = ({ resources })
             {services.map((service) => (
               <li key={service.resourceId} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                 <span className="font-medium capitalize text-gray-800">{service.resource}</span>
-                <span className="shrink-0 text-gray-500">{service.quantity} {service.quantity === 1 ? "person" : "people"}</span>
+                <NeedProgress need={service} unit="people" className="shrink-0" />
               </li>
             ))}
           </ul>
@@ -222,7 +223,7 @@ const InitiativeNeeds: React.FC<{ resources: ResourcesState }> = ({ resources })
             {items.map((item) => (
               <li key={item.resourceId} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                 <span className="font-medium capitalize text-gray-800">{item.resource}</span>
-                <span className="shrink-0 text-gray-500">{item.quantity} needed</span>
+                <NeedProgress need={item} className="shrink-0" />
               </li>
             ))}
           </ul>

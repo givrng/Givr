@@ -5,9 +5,9 @@ import { AlertTriangle, ArrowLeft, ArrowRight, BadgeCheck, BriefcaseBusiness, Cl
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { draftReviewState, publishInitiative, readPublishedParam } from "./initiativePublishing";
 import { PublishReturnNotice, type PublishNoticeState } from "./PublishReturnNotice";
-import { PAYMENT_RESUME_AFTER_MS, usePendingPublishPayments } from "./pendingPublishPayments";
+import { useInitiativePayments } from "./initiativePayments";
 import { fetchFreePublishCount, fetchPaymentFees, formatNaira } from "../../utils/paymentFees";
-import { projectParticipantCount } from "../../interface/interfaces";
+import { projectParticipantCount, resourceProgress } from "../../interface/interfaces";
 import { DashboardHeader } from "../../components/dashboardHeader";
 import useAuthFetch from "../../components/hooks/useAuthFetch";
 import { useConfirmAsk } from "../../components/hooks/useConfirm";
@@ -83,8 +83,8 @@ export const IndividualDashboardPage: React.FC = () => {
   const routeLocation = useLocation();
   // Back from Paystack after paying a publishing fee: open My initiatives and confirm the outcome there
   const [returnedFromPaymentId] = useState<number | null>(() => readPublishedParam(routeLocation.search));
-  // Title of an initiative whose payment was just confirmed ("" when the title isn't known)
-  const [justPublished, setJustPublished] = useState<string | null>(null);
+  // An initiative that just went live, for the success banner ("" title when it isn't known)
+  const [justPublished, setJustPublished] = useState<{ title: string; paid: boolean } | null>(null);
   // Guards against a double click starting two publishes (and two checkouts)
   const publishingRef = useRef(false);
   const [contributionView, setContributionView] = useState<"received" | "given">("received");
@@ -219,31 +219,30 @@ export const IndividualDashboardPage: React.FC = () => {
   // If the profile check itself failed, still try the lists: the 403 handling keeps that safe
   const hasIndividualAccess = verificationLoaded && (Boolean(verificationError) || !NOT_YET_INDIVIDUAL.has(verificationStatus));
 
-  // Paid publishes waiting for Paystack's confirmation. The server publishes the initiative itself once it
-  // has the payment, so these rows show "Payment processing" instead of offering to publish (and pay) again
-  const { pending: pendingPayments, now: paymentClock, mark: markPaymentStarted, clear: clearPayment } = usePendingPublishPayments(
+  // Publishing payments, tracked by the server, so every device shows the same state
+  const initiativesRef = useRef(initiatives);
+  useEffect(() => { initiativesRef.current = initiatives; });
+  const { payments, markReturned, watch: watchPayment, isConfirming, returnedId } = useInitiativePayments(
     individualApi,
     hasIndividualAccess,
-    (initiative) => {
-      setJustPublished(initiative.title ?? "");
+    initiatives,
+    (initiativeId) => {
+      // The server published it during the status check
+      const title = initiativesRef.current.find((item) => item.id === initiativeId)?.title ?? "";
+      setJustPublished({ title, paid: true });
       void loadInitiatives(initiativePage);
     },
   );
 
-  // Paystack sends people back to /individual?published=<id>&reference=...: remember the payment, then clean the URL
+  // Paystack sends people back to /individual?published=<id>&reference=...: start confirming, then clean the URL
   // so a refresh or a shared link doesn't restart anything
   useEffect(() => {
     if (returnedFromPaymentId == null) return;
-    if (!(returnedFromPaymentId in pendingPayments)) markPaymentStarted(returnedFromPaymentId);
+    markReturned(returnedFromPaymentId);
     navigate("/individual", { replace: true });
     // Runs once, for the URL the page was opened with
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const goToCheckout = (initiativeId: number, checkoutUrl: string) => {
-    markPaymentStarted(initiativeId);
-    window.location.assign(checkoutUrl);
-  };
 
   useEffect(() => {
     if (!verificationLoaded) return;
@@ -262,98 +261,106 @@ export const IndividualDashboardPage: React.FC = () => {
     if (activeTab === "Participants") void loadParticipants();
   }, [activeTab, hasIndividualAccess, loadApplications, loadParticipants]);
 
-  // Only approved drafts can be published. Free while the creator has a free publish left; otherwise Paystack.
-  // After paying, the server publishes the initiative when Paystack confirms; we never ask for a second payment
-  const handlePublish = async (initiative: IndividualInitiativeProps) => {
-    if (initiative.status !== "DRAFT" || draftReviewState(initiative) !== "approved") return;
-    if (initiative.id in pendingPayments || publishingRef.current) return;
+  /** Runs PATCH /publish and acts on the answer. confirmPayment asks before leaving for Paystack (null = don't ask) */
+  const runPublish = async (initiative: IndividualInitiativeProps, confirmPayment: (() => Promise<boolean>) | null) => {
+    const result = await publishInitiative(individualApi, initiative.id);
+    if (result.kind === "payment_required") {
+      if (confirmPayment && !(await confirmPayment())) return;
+      window.location.assign(result.checkoutUrl);
+      return;
+    }
+    if (result.kind === "processing") {
+      // A payment is already being confirmed (maybe started on another device): never start a second one
+      watchPayment(initiative.id);
+      setActionError(result.message ?? "A payment for this initiative is already being confirmed. It goes live automatically once it's confirmed.");
+      return;
+    }
+    if (result.kind === "payment_link_missing") {
+      setActionError("This initiative needs a publishing fee, but we couldn't open the payment page. Please try again later or contact support.");
+      return;
+    }
+    setJustPublished({ title: initiative.title ?? "", paid: false });
+    await loadInitiatives(initiativePage);
+  };
+
+  /** Runs an action for one initiative, once at a time (a double click can't start two checkouts) */
+  const withPublishLock = async (initiative: IndividualInitiativeProps, action: () => Promise<void>, fallbackError: string) => {
+    if (publishingRef.current) return;
     publishingRef.current = true;
     setPendingAction(`initiative-${initiative.id}`);
     setActionError("");
     try {
-      // Tell the creator up front whether this publish is free or what it costs. Both lookups are optional:
-      // if either fails, the wording falls back to the general rule and the backend still decides
-      const [fees, freeLeft] = await Promise.all([fetchPaymentFees(), fetchFreePublishCount(individualApi)]);
-      const fee = formatNaira(fees?.initiativeCreationFee);
-      const feeText = fee ? `a ${fee} publishing fee` : "a publishing fee";
-      const mustPay = freeLeft === 0;
-      const confirmed = await confirmAsk({
-        question: freeLeft === null
-          ? `Publish "${initiative.title}"? It will be visible to volunteers straight away. Your first published initiative is free. If you've already used it, you'll pay ${feeText} on Paystack first.`
-          : mustPay
-            ? `Publish "${initiative.title}"? You've used your free publish, so you'll pay ${feeText} securely on Paystack. It goes live automatically once the payment is confirmed.`
-            : `Publish "${initiative.title}"? This one is free (${freeLeft} free ${freeLeft === 1 ? "publish" : "publishes"} left). It will be visible to volunteers straight away.`,
-        trueAnswer: mustPay ? "Continue to Paystack" : "Publish",
-        falseAnswer: "Cancel",
-      });
-      if (!confirmed) return;
-      const result = await publishInitiative(individualApi, initiative.id);
-      if (result.kind === "payment_required") {
-        // Already agreed to pay in the first question; otherwise the free count was unknown or out of date
-        if (!mustPay) {
-          const pay = await confirmAsk({
-            question: `You've used your free publish, so ${fee ? `publishing this initiative costs ${fee}` : "this initiative has a publishing fee"}. You'll pay securely on Paystack, and it goes live automatically once the payment is confirmed. Continue to payment?`,
-            trueAnswer: "Continue to Paystack",
-            falseAnswer: "Not now",
-          });
-          if (!pay) return;
-        }
-        goToCheckout(initiative.id, result.checkoutUrl);
-        return;
-      }
-      if (result.kind === "payment_link_missing") {
-        setActionError("This initiative needs a publishing fee, but we couldn't open the payment page. Please try again later or contact support.");
-        return;
-      }
-      setJustPublished(initiative.title ?? "");
-      await loadInitiatives(initiativePage);
+      await action();
     } catch (error) {
-      setActionError(getErrorMessage(error, "Could not publish the initiative."));
+      setActionError(getErrorMessage(error, fallbackError));
     } finally {
       publishingRef.current = false;
       setPendingAction("");
     }
   };
 
-  // For a payment that was started but never confirmed (e.g. the checkout was closed before paying).
-  // The backend reuses the same checkout (idempotency key), and answers "published" if the payment did go through
-  const resumePayment = async (initiative: IndividualInitiativeProps) => {
-    if (publishingRef.current) return;
+  // Only approved drafts with no payment in progress can be published. Free while the creator has a free publish
+  // left; otherwise Paystack, after which the server publishes it. We never start a second payment
+  const handlePublish = (initiative: IndividualInitiativeProps) => withPublishLock(initiative, async () => {
+    if (initiative.status !== "DRAFT" || draftReviewState(initiative) !== "approved") return;
+    // Tell the creator up front whether this publish is free or what it costs. Both lookups are optional:
+    // if either fails, the wording falls back to the general rule and the backend still decides
+    const [fees, freeLeft] = await Promise.all([fetchPaymentFees(), fetchFreePublishCount(individualApi)]);
+    const fee = formatNaira(fees?.initiativeCreationFee);
+    const feeText = fee ? `a ${fee} publishing fee` : "a publishing fee";
+    const mustPay = freeLeft === 0;
     const confirmed = await confirmAsk({
-      question: `Only continue if you didn't finish paying for "${initiative.title}". If you did pay, it goes live automatically once Paystack confirms, and you don't need to pay again.`,
-      trueAnswer: "Resume payment",
-      falseAnswer: "Keep waiting",
+      question: freeLeft === null
+        ? `Publish "${initiative.title}"? It will be visible to volunteers straight away. Your first published initiative is free. If you've already used it, you'll pay ${feeText} on Paystack first.`
+        : mustPay
+          ? `Publish "${initiative.title}"? You've used your free publish, so you'll pay ${feeText} securely on Paystack. It goes live automatically once the payment is confirmed.`
+          : `Publish "${initiative.title}"? This one is free (${freeLeft} free ${freeLeft === 1 ? "publish" : "publishes"} left). It will be visible to volunteers straight away.`,
+      trueAnswer: mustPay ? "Continue to Paystack" : "Publish",
+      falseAnswer: "Cancel",
     });
     if (!confirmed) return;
-    publishingRef.current = true;
-    setPendingAction(`initiative-${initiative.id}`);
-    setActionError("");
-    try {
-      const result = await publishInitiative(individualApi, initiative.id);
-      if (result.kind === "payment_required") { goToCheckout(initiative.id, result.checkoutUrl); return; }
-      if (result.kind === "payment_link_missing") {
-        setActionError("We couldn't open the payment page. Please try again later or contact support.");
-        return;
-      }
-      clearPayment(initiative.id);
-      setJustPublished(initiative.title ?? "");
-      await loadInitiatives(initiativePage);
-    } catch (error) {
-      setActionError(getErrorMessage(error, "Could not resume the payment."));
-    } finally {
-      publishingRef.current = false;
-      setPendingAction("");
-    }
+    // Already agreed to pay in the first question; otherwise the free count was unknown or out of date
+    await runPublish(initiative, mustPay ? null : () => confirmAsk({
+      question: `You've used your free publish, so ${fee ? `publishing this initiative costs ${fee}` : "this initiative has a publishing fee"}. You'll pay securely on Paystack, and it goes live automatically once the payment is confirmed. Continue to payment?`,
+      trueAnswer: "Continue to Paystack",
+      falseAnswer: "Not now",
+    }));
+  }, "Could not publish the initiative.");
+
+  // An unfinished checkout (PENDING): the server hands back the same checkout, so there's no new charge
+  const continuePayment = (initiative: IndividualInitiativeProps) =>
+    withPublishLock(initiative, () => runPublish(initiative, null), "Could not open the payment page.");
+
+  // A failed payment: publish creates a new checkout
+  const retryPayment = (initiative: IndividualInitiativeProps) => withPublishLock(initiative, async () => {
+    const confirmed = await confirmAsk({
+      question: `Your last payment for "${initiative.title}" didn't go through. Try paying again on Paystack?`,
+      trueAnswer: "Try again",
+      falseAnswer: "Cancel",
+    });
+    if (confirmed) await runPublish(initiative, null);
+  }, "Could not start a new payment.");
+
+  /** Where an approved draft's publishing payment stands, for its row */
+  const paymentStage = (initiative: IndividualInitiativeProps): "none" | "confirming" | "unfinished" | "failed" => {
+    if (isConfirming(initiative.id)) return "confirming";
+    const payment = payments[initiative.id];
+    if (!payment || payment === "none") return "none";
+    if (payment.status === "PENDING") return "unfinished";
+    if (payment.status === "FAILED") return "failed";
+    return "none";
   };
 
-  // The banner above the tabs: a just-confirmed publish wins, otherwise the most recent payment still waiting
+  // The banner above the tabs: a just-published initiative wins, then a payment being confirmed, then a failure
   const publishNotice: PublishNoticeState | null = (() => {
-    if (justPublished !== null) return { kind: "published", title: justPublished || undefined };
-    const latest = Object.entries(pendingPayments).sort(([, a], [, b]) => b - a)[0];
-    if (!latest) return null;
-    const [id, startedAt] = latest;
-    const title = initiatives.find((item) => item.id === Number(id))?.title;
-    return { kind: paymentClock - startedAt >= PAYMENT_RESUME_AFTER_MS ? "delayed" : "confirming", title };
+    if (justPublished) return { kind: "published", title: justPublished.title || undefined, paid: justPublished.paid };
+    const titleOf = (id: number) => initiatives.find((item) => item.id === id)?.title;
+    const confirming = initiatives.find((item) => item.status === "DRAFT" && isConfirming(item.id));
+    if (confirming) return { kind: "confirming", title: confirming.title };
+    if (returnedId != null && isConfirming(returnedId)) return { kind: "confirming", title: titleOf(returnedId) };
+    const returnedPayment = returnedId != null ? payments[returnedId] : undefined;
+    if (returnedId != null && returnedPayment && returnedPayment !== "none" && returnedPayment.status === "FAILED") return { kind: "failed", title: titleOf(returnedId) };
+    return null;
   })();
 
   const updateInitiativeStatus = async (initiative: IndividualInitiativeProps, action: "completed") => {
@@ -659,21 +666,21 @@ export const IndividualDashboardPage: React.FC = () => {
                           <span className="rounded-full bg-[#F3FAFA] px-2.5 py-1 text-xs font-medium text-[#676879]">{initiative.status}</span>
                           {initiative.status === "DRAFT" && <ReviewBadge initiative={initiative} />}
                         </div>
-                        {initiative.status === "DRAFT" && <ReviewHint initiative={initiative} paymentPending={initiative.id in pendingPayments} />}
+                        {initiative.status === "DRAFT" && <ReviewHint initiative={initiative} payment={paymentStage(initiative)} />}
                         <p className="mt-1 text-sm text-[#676879]">
                           {initiative.startDate || "Start date not set"} – {initiative.endDate || "End date not set"}
                           {" · "}{projectParticipantCount(initiative)} participants
                         </p>
                         {((initiative.services?.length ?? 0) > 0 || (initiative.items?.length ?? 0) > 0) && (
-                          <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="What this initiative needs">
+                          <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="What this initiative needs, pledged so far out of needed">
                             {initiative.services?.map((service) => (
                               <li key={`s-${service.resourceId ?? service.resource}`} className="rounded-full bg-[#EAF2FE] px-2.5 py-1 text-xs font-medium text-[#1A73E8]">
-                                {service.resource}{service.quantity > 1 ? ` × ${service.quantity}` : ""}
+                                {service.resource} · {resourceProgress(service).pledged}/{resourceProgress(service).needed}
                               </li>
                             ))}
                             {initiative.items?.map((item) => (
                               <li key={`i-${item.resourceId ?? item.resource}`} className="rounded-full bg-[#E8F5EC] px-2.5 py-1 text-xs font-medium text-[#287D3C]">
-                                {item.resource} × {item.quantity}
+                                {item.resource} · {resourceProgress(item).pledged}/{resourceProgress(item).needed}
                               </li>
                             ))}
                           </ul>
@@ -684,23 +691,24 @@ export const IndividualDashboardPage: React.FC = () => {
                           View
                         </button>
                         {/* No editing or deleting a draft while its publishing fee is being confirmed */}
-                        {EDITABLE_STATUSES.has(initiative.status) && !(initiative.id in pendingPayments) && (
+                        {EDITABLE_STATUSES.has(initiative.status) && paymentStage(initiative) !== "confirming" && (
                           <button type="button" onClick={() => navigate(`/individual/initiatives/${initiative.id}/edit`)} className="inline-flex items-center gap-1.5 rounded-md border border-[#1A73E8] px-3 py-2 text-sm font-semibold text-[#1A73E8] hover:bg-[#EAF2FE]">
                             <Pencil size={15} aria-hidden /> Edit
                           </button>
                         )}
                         {initiative.status === "DRAFT" && draftReviewState(initiative) === "approved" && (
-                          initiative.id in pendingPayments ? (
-                            <>
-                              <span className="inline-flex items-center gap-1.5 rounded-md bg-[#EAF2FE] px-3 py-2 text-sm font-semibold text-[#1A73E8]">
-                                <Loader2 size={15} className="animate-spin" aria-hidden /> Payment processing
-                              </span>
-                              {paymentClock - pendingPayments[initiative.id] >= PAYMENT_RESUME_AFTER_MS && (
-                                <button type="button" onClick={() => void resumePayment(initiative)} disabled={pendingAction === `initiative-${initiative.id}`} className="rounded-md border border-[#C3C6D4] px-3 py-2 text-sm font-semibold hover:bg-[#F8FAFC] disabled:opacity-50">
-                                  Resume payment
-                                </button>
-                              )}
-                            </>
+                          paymentStage(initiative) === "confirming" ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-md bg-[#EAF2FE] px-3 py-2 text-sm font-semibold text-[#1A73E8]">
+                              <Loader2 size={15} className="animate-spin" aria-hidden /> Payment processing
+                            </span>
+                          ) : paymentStage(initiative) === "unfinished" ? (
+                            <button type="button" onClick={() => void continuePayment(initiative)} disabled={pendingAction === `initiative-${initiative.id}`} className="inline-flex items-center gap-1.5 rounded-md bg-[#1A73E8] px-3 py-2 text-sm font-semibold text-white hover:bg-[#155FC0] disabled:opacity-50">
+                              {pendingAction === `initiative-${initiative.id}` && <Loader2 size={15} className="animate-spin" aria-hidden />} Continue payment
+                            </button>
+                          ) : paymentStage(initiative) === "failed" ? (
+                            <button type="button" onClick={() => void retryPayment(initiative)} disabled={pendingAction === `initiative-${initiative.id}`} className="inline-flex items-center gap-1.5 rounded-md bg-[#1A73E8] px-3 py-2 text-sm font-semibold text-white hover:bg-[#155FC0] disabled:opacity-50">
+                              {pendingAction === `initiative-${initiative.id}` && <Loader2 size={15} className="animate-spin" aria-hidden />} Try again
+                            </button>
                           ) : (
                             <button type="button" onClick={() => void handlePublish(initiative)} disabled={pendingAction === `initiative-${initiative.id}`} className="inline-flex items-center gap-1.5 rounded-md bg-[#1A73E8] px-3 py-2 text-sm font-semibold text-white hover:bg-[#155FC0] disabled:opacity-50">
                               {pendingAction === `initiative-${initiative.id}` && <Loader2 size={15} className="animate-spin" aria-hidden />} Publish
@@ -712,7 +720,7 @@ export const IndividualDashboardPage: React.FC = () => {
                             Mark completed
                           </button>
                         )}
-                        {DELETABLE_STATUSES.has(initiative.status) && !(initiative.id in pendingPayments) && (
+                        {DELETABLE_STATUSES.has(initiative.status) && paymentStage(initiative) !== "confirming" && (
                           <button type="button" onClick={() => void deleteInitiative(initiative)} disabled={pendingAction === `initiative-${initiative.id}`} aria-label={`Delete ${initiative.title}`} className="inline-flex items-center gap-1.5 rounded-md border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
                             <Trash2 size={15} /> Delete
                           </button>
@@ -980,10 +988,16 @@ const ReviewBadge: React.FC<{ initiative: IndividualInitiativeProps }> = ({ init
 };
 
 /** What the creator should do next, in plain words */
-const ReviewHint: React.FC<{ initiative: IndividualInitiativeProps; paymentPending?: boolean }> = ({ initiative, paymentPending }) => {
+const PAYMENT_HINTS = {
+  confirming: { tone: "text-[#1A73E8]", text: "We're confirming your payment. Once it's confirmed this goes live automatically, so there's no need to pay again." },
+  unfinished: { tone: "text-amber-700", text: "You started paying the publishing fee but didn't finish. Continue payment picks up the same checkout, so you won't be charged twice." },
+  failed: { tone: "text-red-700", text: "The last payment didn't go through, so this hasn't been published. Try again to pay." },
+} as const;
+
+const ReviewHint: React.FC<{ initiative: IndividualInitiativeProps; payment?: "none" | keyof typeof PAYMENT_HINTS }> = ({ initiative, payment = "none" }) => {
   const state = draftReviewState(initiative);
-  if (state === "approved" && paymentPending) {
-    return <p className="mt-1 text-xs text-[#676879]">We're confirming your payment. Once it's confirmed this goes live automatically, so there's no need to pay again.</p>;
+  if (state === "approved" && payment !== "none") {
+    return <p className={`mt-1 text-xs ${PAYMENT_HINTS[payment].tone}`}>{PAYMENT_HINTS[payment].text}</p>;
   }
   const text = {
     in_review: "Our team is reviewing this initiative. We'll email you when it's approved, then you can publish it.",

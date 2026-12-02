@@ -5,9 +5,10 @@ import useAuthFetch from '../hooks/useAuthFetch';
 import { useAlert } from '../hooks/useAlert';
 import { LoadingEffect } from '../icons';
 import { Dialog, DialogBody, DialogFooter } from '../Dialog';
+import { NeedProgress } from '../NeedProgress';
 import { isValidPhoneNumber, PHONE_MAX_DIGITS, PHONE_MIN_DIGITS, sanitizePhoneInput } from '../../utils/phone';
 import { parseQuantity } from '../../utils/items';
-import { isIndividualLed, type InitiativeResource, type InitiativeResources, type ProjectType } from '../../interface/interfaces';
+import { isIndividualLed, resourceProgress, type InitiativeResource, type InitiativeResources, type ProjectType } from '../../interface/interfaces';
 
 /**
  * Interface for the component props
@@ -423,7 +424,7 @@ export const ApplicationForm: React.FC<ApplicationFormProps> = ({ onCancel, orga
                         <li key={service.resourceId}>
                             <button type="button" aria-pressed={selected} onClick={() => toggleService(service.resourceId)}
                                 className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${selected ? 'border-blue-600 bg-blue-600 text-white' : 'border-gray-300 bg-white text-gray-700 hover:border-blue-400'}`}>
-                                {service.resource} <span className="font-normal opacity-75">· {service.quantity} needed</span>
+                                {service.resource} <span className="font-normal opacity-75">· {resourceProgress(service).complete ? "fully pledged" : `${resourceProgress(service).remaining} more needed`}</span>
                             </button>
                         </li>
                         )
@@ -450,7 +451,7 @@ export const ApplicationForm: React.FC<ApplicationFormProps> = ({ onCancel, orga
                             <input type="checkbox" className="mt-1 accent-blue-600" checked={Boolean(pledge)} onChange={() => toggleItemPledge(need)} />
                             <span className="min-w-0">
                             <span className="block text-sm font-semibold text-gray-800 break-words">{need.resource}</span>
-                            <span className="block text-xs text-gray-500">{need.quantity.toLocaleString()} needed</span>
+                            <NeedProgress need={need} className="mt-1 !items-start" />
                             </span>
                         </label>
                         {pledge && (

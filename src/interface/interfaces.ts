@@ -154,8 +154,18 @@ export const projectParticipantCount = (project: Pick<ProjectProps, "totalPartic
 export interface InitiativeResource{
   resource:string;
   resourceId:string;
+  /** How many are needed (people for services) */
   quantity:number;
+  /** How many have been pledged so far. Response-only: never send it back */
+  quantityDonated?:number;
 }
+
+/** Pledged-so-far against needed, for progress bars. Safe with missing or odd values */
+export const resourceProgress = (need: Pick<InitiativeResource, "quantity" | "quantityDonated">) => {
+  const needed = Math.max(0, Math.trunc(Number(need.quantity)) || 0);
+  const pledged = Math.max(0, Math.trunc(Number(need.quantityDonated)) || 0);
+  return { needed, pledged, remaining: Math.max(0, needed - pledged), complete: needed > 0 && pledged >= needed, percent: needed > 0 ? Math.min(100, Math.round((pledged / needed) * 100)) : 0 };
+};
 
 /** GET /volunteer/initiative/{id}/resources */
 export interface InitiativeResources{

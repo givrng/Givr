@@ -1,33 +1,34 @@
-import { CheckCircle2, Clock3, Loader2, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, X } from "lucide-react";
 
 export type PublishNoticeState =
-  /** Payment started, server hasn't confirmed yet */
+  /** Back from Paystack, or the server says the payment is being confirmed */
   | { kind: "confirming"; title?: string }
-  /** Still unconfirmed after a couple of minutes: probably abandoned, or Paystack is slow */
-  | { kind: "delayed"; title?: string }
-  | { kind: "published"; title?: string };
+  /** Paystack reported the payment as failed */
+  | { kind: "failed"; title?: string }
+  | { kind: "published"; title?: string; paid: boolean };
 
 /**
- * Status banner for a paid publish. The Paystack redirect only means the creator left the checkout,
- * so the outcome shown here comes from the initiative's real status (see usePendingPublishPayments).
+ * Status banner for publishing. The Paystack redirect only means the creator left the checkout,
+ * so what's shown here comes from the server's payment status (see useInitiativePayments).
  */
 export const PublishReturnNotice: React.FC<{ notice: PublishNoticeState; onDismiss?: () => void }> = ({ notice, onDismiss }) => {
   const name = notice.title ? `"${notice.title}"` : "Your initiative";
+  const target = notice.title ? `"${notice.title}"` : "your initiative";
   const content = {
     confirming: {
       icon: <Loader2 size={18} className="animate-spin" aria-hidden />,
       tone: "border-blue-200 bg-blue-50 text-blue-900",
-      text: `Confirming your payment for ${notice.title ? name : "your initiative"}. It goes live automatically as soon as Paystack confirms, usually within a minute. You don't need to pay again.`,
+      text: `Confirming your payment for ${target}. It goes live automatically as soon as it's confirmed, usually within a minute. You don't need to pay again.`,
     },
-    delayed: {
-      icon: <Clock3 size={18} aria-hidden />,
-      tone: "border-amber-200 bg-amber-50 text-amber-900",
-      text: `We're still waiting for Paystack to confirm the payment for ${notice.title ? name : "your initiative"}. If you paid, it will go live automatically, so please don't pay again. If you closed the payment page before paying, use Resume payment.`,
+    failed: {
+      icon: <AlertTriangle size={18} aria-hidden />,
+      tone: "border-red-200 bg-red-50 text-red-900",
+      text: `The payment for ${target} didn't go through, so it hasn't been published. You haven't been charged for it. Use Try again to pay.`,
     },
     published: {
       icon: <CheckCircle2 size={18} aria-hidden />,
       tone: "border-green-200 bg-green-50 text-green-900",
-      text: `Payment confirmed. ${name} is live, and volunteers can now find it and apply.`,
+      text: `${notice.kind === "published" && notice.paid ? "Payment confirmed. " : ""}${name} is live, and volunteers can now find it and apply.`,
     },
   }[notice.kind];
 
