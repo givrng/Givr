@@ -19,6 +19,7 @@ import { useImageViewer } from "./hooks/useImageViewer";
 import { downloadFile } from "../utils/fileDownload";
 import { formatDisplayDate, toISODateInput } from "../utils/date";
 import { pluralize } from "../utils/pluralize";
+import { TabBadge } from "./TabBadge";
 
 // --- Reusable Components ---
 
@@ -559,7 +560,7 @@ export const ProjectCard:React.FC<ProjectComponentProps> = ({ id, title, organiz
 
 
 {/*Highlights only active button, used for navigation, allowing user toggle*/}
-export const RadioButton: React.FC<{children: React.ReactNode;  value?:string; activeSyle?:string; inActiveStyle?:string; active?: boolean; onClick?: (event:React.MouseEvent<HTMLButtonElement>) => void; notificationCount?:number}> = ({ children, active, onClick, activeSyle, inActiveStyle, value}) => {
+export const RadioButton: React.FC<{children: React.ReactNode;  value?:string; activeSyle?:string; inActiveStyle?:string; active?: boolean; onClick?: (event:React.MouseEvent<HTMLButtonElement>) => void; notificationCount?:number; /** Count bubble for things waiting on the user */ badge?: number | null}> = ({ children, active, onClick, activeSyle, inActiveStyle, value, badge}) => {
   let activeStyle_ = activeSyle;
   let notActiveStyle = inActiveStyle;
 
@@ -578,8 +579,7 @@ export const RadioButton: React.FC<{children: React.ReactNode;  value?:string; a
         value={value}
         >
         <span>{children}</span>
-
-        
+        <TabBadge count={badge} />
         </button>
     );
 };

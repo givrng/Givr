@@ -5,7 +5,9 @@ const UserDashboardInformation:React.FC<{username?:string; buttons:Array<string>
     onClick: (event: React.MouseEvent<HTMLButtonElement>)=>void;
     isOrganization?:boolean
     notificationCount:number
-}> = ({username, buttons,activeButton, onClick, isOrganization=false, notificationCount})=>{
+    /** Count bubbles per tab name, for things waiting on the user */
+    badges?: Partial<Record<string, number | null>>
+}> = ({username, buttons,activeButton, onClick, isOrganization=false, notificationCount, badges})=>{
 
 
     {/* Displays welcome message */}
@@ -49,8 +51,11 @@ const UserDashboardInformation:React.FC<{username?:string; buttons:Array<string>
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:flex sm:justify-evenly sm:gap-x-1">
                         {buttons.map((label) => {
             
+                            // value carries the tab name, so a click never depends on the button's text (which includes the count)
                             return <RadioButton
                             key={label}
+                            value={label}
+                            badge={badges?.[label]}
                             active={active === label}
                             onClick={onclick}
                         >

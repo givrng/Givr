@@ -74,7 +74,7 @@ export const DashboardPage = () => {
 
     // const projects = rawProjects as ProjectProps[]
     const activateNavButton = (event: React.MouseEvent<HTMLButtonElement>) => {
-        let selectButtonValue = buttons.get(event.currentTarget.textContent);
+        const selectButtonValue = buttons.get(event.currentTarget.value || event.currentTarget.textContent);
         setActive(selectButtonValue ? selectButtonValue as NavTypes : "Dashboard")
     }
 

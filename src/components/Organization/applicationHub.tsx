@@ -4,6 +4,7 @@ import type { ParticipantProps,  ParticipationStatus,  ProjectProps, VolunteerAp
 import { useConfirmAsk } from "../hooks/useConfirm"
 import { Button } from "../ReuseableComponents"
 import useAuthFetch from "../hooks/useAuthFetch"
+import { notifyAttentionChanged } from "../hooks/useAttentionCounts"
 import {  ProjectGroupHeader } from "./Participant"
 import { PageLoader } from "../icons"
 import {  Filter, Inbox, Search, Users } from "lucide-react"
@@ -253,6 +254,7 @@ export const ApplicationHub: React.FC<{ onProjectCompleted?: () => void }> = ({ 
             setIsLoading(true)
             await API().patch(`/projects/application/${id}/${decision}`, null)
             removeApplicantFromList(applicant)
+            notifyAttentionChanged()
         }catch(err){
             await alertMessage(apiErrorMessage(err, `Couldn't ${decision} this application. Please try again.`))
         }finally{

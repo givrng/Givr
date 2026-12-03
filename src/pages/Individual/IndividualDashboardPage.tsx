@@ -6,6 +6,9 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { draftReviewState, publishInitiative, readPublishedParam } from "./initiativePublishing";
 import { PublishReturnNotice, type PublishNoticeState } from "./PublishReturnNotice";
 import { useInitiativePayments } from "./initiativePayments";
+import { loadIndividualAttention } from "./individualAttention";
+import { useAttentionCounts } from "../../components/hooks/useAttentionCounts";
+import { TabBadge } from "../../components/TabBadge";
 import { fetchFreePublishCount, fetchPaymentFees, formatNaira } from "../../utils/paymentFees";
 import { projectParticipantCount, resourceProgress } from "../../interface/interfaces";
 import { DashboardHeader } from "../../components/dashboardHeader";
@@ -233,6 +236,24 @@ export const IndividualDashboardPage: React.FC = () => {
       void loadInitiatives(initiativePage);
     },
   );
+
+  // Tab counts: what's waiting on the creator. Re-read whenever a list reloads (i.e. after every action here),
+  // on focus, and every minute
+  const { data: attention, refresh: refreshAttention } = useAttentionCounts(() => loadIndividualAttention(individualApi), hasIndividualAccess);
+  const listsChanged = useRef(false);
+  useEffect(() => {
+    // Skip the first render (the hook already loads on open); debounce so lists loading together cause one refresh
+    if (!listsChanged.current) { listsChanged.current = true; return; }
+    if (!hasIndividualAccess) return;
+    const timer = setTimeout(() => void refreshAttention(), 400);
+    return () => clearTimeout(timer);
+  }, [initiatives, donations, applications, hasIndividualAccess, refreshAttention]);
+  const tabCounts: Partial<Record<DashboardTab, number | null>> = {
+    // A payment being confirmed isn't waiting on the creator
+    "My initiatives": attention?.publishableDraftIds ? attention.publishableDraftIds.filter((id) => !isConfirming(id)).length : null,
+    Applications: attention?.pendingApplications ?? null,
+    Contributions: attention?.pendingContributions ?? null,
+  };
 
   // Paystack sends people back to /individual?published=<id>&reference=...: start confirming, then clean the URL
   // so a refresh or a shared link doesn't restart anything
@@ -582,10 +603,11 @@ export const IndividualDashboardPage: React.FC = () => {
           </div>
         )}
 
-        <nav className="mt-7 flex gap-1 overflow-x-auto border-b border-[#DDE3E8]" aria-label="Individual dashboard sections">
+        {/* Wraps on phones instead of scrolling sideways, so every tab and its count stays visible */}
+        <nav className="mt-7 flex flex-wrap gap-x-1 border-b border-[#DDE3E8] sm:flex-nowrap sm:overflow-x-auto" aria-label="Individual dashboard sections">
           {tabs.map((tab) => (
-            <button key={tab} type="button" onClick={() => setActiveTab(tab)} aria-current={activeTab === tab ? "page" : undefined} className={`shrink-0 border-b-2 px-4 py-3 text-sm font-medium transition ${activeTab === tab ? "border-[#1A73E8] text-[#1A73E8]" : "border-transparent text-[#676879] hover:text-[#323338]"}`}>
-              {tab}
+            <button key={tab} type="button" onClick={() => setActiveTab(tab)} aria-current={activeTab === tab ? "page" : undefined} className={`inline-flex shrink-0 items-center border-b-2 px-3 py-3 text-sm font-medium sm:px-4 transition ${activeTab === tab ? "border-[#1A73E8] text-[#1A73E8]" : "border-transparent text-[#676879] hover:text-[#323338]"}`}>
+              {tab}<TabBadge count={tabCounts[tab]} />
             </button>
           ))}
         </nav>

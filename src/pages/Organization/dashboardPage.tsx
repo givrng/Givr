@@ -11,6 +11,8 @@ import { ApplicationHub } from "../../components/Organization/applicationHub";
 import useAuthFetch from "../../components/hooks/useAuthFetch";
 import OrganizationProfilePage from "./OrganizationProfilePage";
 import { useSocketConnection } from "../../components/Chat/socketConnection";
+import { useAttentionCounts } from "../../components/hooks/useAttentionCounts";
+import { loadOrganizationAttention } from "./organizationAttention";
 
 export const DashboardPage = () => {
 
@@ -82,7 +84,8 @@ export const DashboardPage = () => {
 
 
     const activateNavButton = (event: React.MouseEvent<HTMLButtonElement>) => {
-        let selectButtonValue = buttons.get(event.currentTarget.textContent);
+        // The tab name is in value: textContent would include the count bubble ("Applications2")
+        const selectButtonValue = buttons.get(event.currentTarget.value || event.currentTarget.textContent);
         setActive(selectButtonValue ? selectButtonValue as OrganizationNavTypes : "Dashboard")
     }
     
@@ -115,12 +118,15 @@ export const DashboardPage = () => {
         // loadSocketConnection?.setHasMounted(true)
     }, [dashboardIsMounted])
 
+    // Tab counts: applicants waiting for a decision, and drafts ready to publish
+    const { data: tabCounts } = useAttentionCounts(() => loadOrganizationAttention(API()))
+
     const notificationCount = loadSocketConnection?.totalCount || 0
     return <>
         <main>
             <DashboardHeader isOrganization={true}/>
             {<div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-15 ">
-                <UserDashboardInformation notificationCount={notificationCount} activeButton={active} buttons={[...buttons.keys()]} onClick={activateNavButton} username={dashboard.name} isOrganization={true}/>
+                <UserDashboardInformation notificationCount={notificationCount} activeButton={active} buttons={[...buttons.keys()]} onClick={activateNavButton} username={dashboard.name} isOrganization={true} badges={tabCounts ?? undefined}/>
                 {active == "Dashboard" && dashboard && <Dashboard projects={[]} metrics={metrics} orgTriggerAction={quickAction} hasMounted={()=>setDashboardIsMounted(!dashboardIsMounted)} />}
                 {active == "Project Management" && <ProjectHub key={projectHubRefreshKey} isOrganization={true} orgTriggerAction={quickAction}/>}
                 {active == "Applications" && <ApplicationHub onProjectCompleted={() => {

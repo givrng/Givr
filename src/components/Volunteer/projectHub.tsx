@@ -3,6 +3,7 @@ import type { OrganizationDashboardProps, OrganizationQuickActions, PagedRespons
 import { Button, ProjectCard, RadioButton } from "../ReuseableComponents"
 import { CreateProject } from "../Organization/createProjectForm"
 import useAuthFetch from "../hooks/useAuthFetch"
+import { notifyAttentionChanged } from "../hooks/useAttentionCounts"
 import { useAlert } from "../hooks/useAlert"
 import { useConfirmAsk } from "../hooks/useConfirm"
 import  { PageLoader } from "../icons"
@@ -100,6 +101,7 @@ export const ProjectHub:React.FC<{ isOrganization?:boolean, orgTriggerAction?:(a
             API().patch(`/projects/${projectId}/publish`)
             .then(()=>{
                 setChange(!change)
+                notifyAttentionChanged()
             }, ()=>alertMessage(`Failed to publish ${title} project, please try again`))
         }
     }
@@ -117,6 +119,7 @@ export const ProjectHub:React.FC<{ isOrganization?:boolean, orgTriggerAction?:(a
         try{
             await API().delete(`/projects/${projectId}`)
             setOrganizationDraftProjects(prev=>prev.filter(p=>p.id !== projectId))
+            notifyAttentionChanged()
         }catch{
             alertMessage(`Failed to delete ${title} project, please try again`)
         }
@@ -136,6 +139,7 @@ export const ProjectHub:React.FC<{ isOrganization?:boolean, orgTriggerAction?:(a
         if(project && typeof project.id === "number")
             setOrganizationDraftProjects(prev=>[...prev.filter(p=>p.id !== project.id), project])
         setChange(c=>!c)
+        notifyAttentionChanged()
     }
 
     // Filter published projects by selected status
