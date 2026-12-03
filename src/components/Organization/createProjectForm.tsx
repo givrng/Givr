@@ -8,6 +8,18 @@ import useAuthFetch from "../hooks/useAuthFetch";
 import { useAlert } from "../hooks/useAlert";
 import { LoadingEffect } from "../icons";
 import { CloudinaryUpload } from "../CloudinaryWidget";
+import { TimeSelect } from "../form/TimeSelect";
+import { parseTime, toTime12, toTime24 } from "../../utils/time";
+
+// Projects store times as "hh:mm AM"; the picker works in 24-hour "HH:mm"
+const pickerValue = (stored?: string) => {
+    const time = parseTime(stored)
+    return time ? toTime24(time) : ""
+}
+const wireValue = (picked: string) => {
+    const time = parseTime(picked)
+    return time ? toTime12(time) : ""
+}
 
 export const CreateProject:React.FC<{onClose?:()=>void, onSuccessfulEdit?:(updProject: ProjectProps)=>void, projectData?:ProjectFormProps, isCreating?:boolean, handlesave?: (project:ProjectProps)=>Promise<void>}> = ({onClose, projectData, isCreating=true, onSuccessfulEdit, handlesave})=>{
 
@@ -77,8 +89,15 @@ export const CreateProject:React.FC<{onClose?:()=>void, onSuccessfulEdit?:(updPr
         "Infrastructure & Construction"
     ]
     useEffect(()=>{
+        // Older projects can hold times like "14:30 PM"; tidy them so a save sends "02:30 PM"
         if(projectData)
-            setFormFields(projectData)
+            setFormFields({
+                ...projectData,
+                attendanceHours: {
+                    from: wireValue(pickerValue(projectData.attendanceHours?.from)),
+                    to: wireValue(pickerValue(projectData.attendanceHours?.to)),
+                },
+            })
     }, [])
 
     const handleClose = async ()=>{
@@ -202,20 +221,17 @@ export const CreateProject:React.FC<{onClose?:()=>void, onSuccessfulEdit?:(updPr
           if(!formFields.endDate){
             newErrors.startDate = "Required"
           }
-          if(formFields.attendanceHours ){
-            if(!formFields.attendanceHours.from){
-                newErrors.attendanceHours = {
-                    from: "Required",
-                    to: ""
-                }
+          {
+            // Both ends checked together, so a missing start isn't hidden by a missing finish
+            const from = parseTime(formFields.attendanceHours?.from)
+            const to = parseTime(formFields.attendanceHours?.to)
+            const attendance = {
+                from: from ? "" : "Choose a start time, including AM or PM",
+                to: to ? "" : "Choose a finish time, including AM or PM",
             }
-
-            if(!formFields.attendanceHours.to){
-                newErrors.attendanceHours = {
-                    from: "",
-                    to: "Required"
-                }
-            }
+            if(from && to && to.hours * 60 + to.minutes <= from.hours * 60 + from.minutes)
+                attendance.to = "The finish time must be after the start time"
+            if(attendance.from || attendance.to) newErrors.attendanceHours = attendance
           }
           if(!formFields.maxVolunteers)
             newErrors.specialRequirements = "Maximum participants is required"           
@@ -457,88 +473,28 @@ export const CreateProject:React.FC<{onClose?:()=>void, onSuccessfulEdit?:(updPr
                             }} />
                     </div>
                 </div>
-                {/**Attendance hours */}
+                {/**Attendance hours: picked as hour, minutes and AM/PM; sent as "hh:mm AM" like before */}
                 <div>
-                    <label htmlFor="attendanceHours" className="block text-base font-semibold text-gray-700 mb-2">
+                    <p className="block text-base font-semibold text-gray-700 mb-2">
                         Attendance Hours
                         <span className="text-red-700">*</span>
-                    </label>
-                    <p className="text-red-500 text-sm mt-1">
-                        {errors?.attendanceHours?.from}
                     </p>
-                    <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-2">
-                        <div className="flex gap-x-2">
-                
-                            <input type="time" id="attendanceHours" placeholder="9:00" 
-                            className="sm:w-full px-2 py-3 border border-gray-300 rounded-lg 
-
-                            focus:ring-blue-500 focus:border-blue-500 transition duration-150 text-gray-800"
-                            value={formFields.attendanceHours.from.split(" ")[0]}
-                            onChange={e=>{
-                                setFormFields(prev=>({
-                                    ...prev,
-                                    attendanceHours:{
-                                        ...prev.attendanceHours,
-                                        from: e.target.value
-                                    }
-                                }))
-                            }}/>
-
-                            <select name="fromTime" 
-                            className="px-1 py-3 border border-gray-300 rounded-lg"
-                            value={formFields.attendanceHours.from.split(" ")[1]}
-                            onChange={e=>{
-                                setFormFields(prev=>({
-                                    ...prev,
-                                    attendanceHours:{
-                                        ...prev.attendanceHours,
-                                        from: `${prev.attendanceHours.from.split(" ")[0]} ${e.target.value}`
-                                    }
-                                }))
-                                
-                            }}>
-                                <option hidden selected>--</option>
-                                <option value="AM">AM</option>
-                                <option value="PM">PM</option>
-                            </select>
+                    <div className="grid grid-cols-1 gap-3">
+                        <div>
+                            <label htmlFor="attendanceFrom" className="mb-1 block text-sm font-semibold text-gray-700">From:<span className="text-red-700">*</span></label>
+                            <TimeSelect id="attendanceFrom" label="Start time" variant="organization"
+                                value={pickerValue(formFields.attendanceHours?.from)}
+                                invalid={Boolean(errors?.attendanceHours?.from)}
+                                onChange={value=>setFormFields(prev=>({...prev, attendanceHours:{to: prev.attendanceHours?.to ?? "", from: wireValue(value)}}))}/>
+                            <p className="text-red-500 text-sm mt-1">{errors?.attendanceHours?.from}</p>
                         </div>
-                       
-
-                        <div className="flex gap-x-2 items-center">
-                            <label htmlFor="to" className="font-semibold">To:<span className="text-red-700">*</span> </label>
-                            <p className="text-red-500 text-sm mt-1">
-                                {errors?.attendanceHours?.to}
-                            </p>
-                            <input type="time" id="attendanceHours" placeholder="3:00" 
-                            className="sm:w-full px-2 py-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150 text-gray-800"
-                            value={formFields.attendanceHours.to.split(" ")[0]}
-                            onChange={e=>{
-                                setFormFields(prev=>({
-                                    ...prev,
-                                    attendanceHours:{
-                                        ...prev.attendanceHours,
-                                        to: e.target.value
-                                    }
-                                }))
-                            }}/>
-
-                            <select name="time"
-                            className="px-1 py-3 border border-gray-300 rounded-lg" 
-                            value={formFields.attendanceHours.to.split(" ")[1]} 
-                            onChange={e=>{
-                                setFormFields(prev=>({
-                                    ...prev,
-                                    attendanceHours:{
-                                        ...prev.attendanceHours,
-                                        to: `${prev.attendanceHours.to.split(" ")[0]} ${e.target.value}`
-                                    }
-                                }))
-                            }}>
-                                <option hidden selected>--</option>
-                                <option value="AM">AM</option>
-                                <option value="PM">PM</option>
-                            </select>
-                       
+                        <div>
+                            <label htmlFor="attendanceTo" className="mb-1 block text-sm font-semibold text-gray-700">To:<span className="text-red-700">*</span></label>
+                            <TimeSelect id="attendanceTo" label="Finish time" variant="organization"
+                                value={pickerValue(formFields.attendanceHours?.to)}
+                                invalid={Boolean(errors?.attendanceHours?.to)}
+                                onChange={value=>setFormFields(prev=>({...prev, attendanceHours:{from: prev.attendanceHours?.from ?? "", to: wireValue(value)}}))}/>
+                            <p className="text-red-500 text-sm mt-1">{errors?.attendanceHours?.to}</p>
                         </div>
                     </div>
                 </div>
@@ -619,13 +575,13 @@ export const CreateProject:React.FC<{onClose?:()=>void, onSuccessfulEdit?:(updPr
                             {
                                 interestCategories
                                     .filter((cat=>cat.title == selectedSkillCat))
-                                    .flatMap(value =>value.items.filter(skill=>!formFields.requiredSkills.includes(skill)).map((skill, index)=><option value={skill} key={index}>{skill}</option>)
+                                    .flatMap(value =>value.items.filter(skill=>!(formFields.requiredSkills ?? []).includes(skill)).map((skill, index)=><option value={skill} key={index}>{skill}</option>)
                                     )
                             }
                         </select>
                     </div>
                     <div id="requiredSkills" className="w-full flex flex-wrap gap-2 px-4 py-3 border border-white rounded-lg transition duration-150 text-gray-800">
-                        {formFields.requiredSkills.map((skill)=><span className="px-2 py-1 text-xs bg-gray-200 rounded-full flex items-center" key={skill}>
+                        {(formFields.requiredSkills ?? []).map((skill)=><span className="px-2 py-1 text-xs bg-gray-200 rounded-full flex items-center" key={skill}>
                             {skill}
                             <button onClick={() => setFormFields((prev)=>({
                                 ...prev,
@@ -642,7 +598,7 @@ export const CreateProject:React.FC<{onClose?:()=>void, onSuccessfulEdit?:(updPr
                     </label>
                     <textarea id="specialRequirements" rows={4} placeholder="Any special requirements, materials to bring, or preparation needed" 
                             className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150 resize-y text-gray-800"
-                            value={formFields.specialRequirements}
+                            value={formFields.specialRequirements ?? ""}
                             onChange={e=>{
                                 setFormFields(prev=>({
                                     ...prev,
@@ -653,8 +609,8 @@ export const CreateProject:React.FC<{onClose?:()=>void, onSuccessfulEdit?:(updPr
                             >
                     </textarea>
                     <div className="flex justify-end">
-                    <span className={`text-[10px] font-medium ${formFields.specialRequirements.length >= 300 ? 'text-red-500' : 'text-gray-400'}`}>
-                        {formFields.specialRequirements.length} / 300
+                    <span className={`text-[10px] font-medium ${(formFields.specialRequirements?.length ?? 0) >= 300 ? 'text-red-500' : 'text-gray-400'}`}>
+                        {formFields.specialRequirements?.length ?? 0} / 300
                     </span>
                 </div>
                 </div>

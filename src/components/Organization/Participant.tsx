@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatTimeRange } from "../../utils/time";
 import { Avatar } from "../Avatar";
 import { 
   CheckCircle, 
@@ -126,7 +127,7 @@ export const ParticipantCard: React.FC<ParticipantCardComponentProps> = ({ parti
         <div className="flex flex-wrap gap-y-2 gap-x-4 text-xs text-gray-600">
            <div className="flex items-center">
               <span className="font-medium mr-1 text-gray-700">Schedule:</span> 
-              {project.attendanceHours?.from} - {project.attendanceHours?.to}
+              {formatTimeRange(project.attendanceHours?.from, project.attendanceHours?.to)}
            </div>
            <div className="flex items-center">
               <span className="font-medium mr-1 text-gray-700">Duration:</span>
@@ -261,7 +262,7 @@ export const ProjectGroupHeader:React.FC<ProjectGroupHeaderProps> = ({ project, 
             </span>
             <span className="flex items-center gap-1.5 text-xs text-slate-500">
               <Clock size={12} className="text-slate-400" />
-              {project.attendanceHours?.from} – {project.attendanceHours?.to}
+              {formatTimeRange(project.attendanceHours?.from, project.attendanceHours?.to)}
             </span>
           </div>
         </div>

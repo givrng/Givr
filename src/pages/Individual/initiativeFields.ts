@@ -1,5 +1,12 @@
 import type { IndividualInitiativeProps, location } from "../../interface/interfaces";
 import { sanitizeItemNeeds } from "../../utils/items";
+import { parseTime, toTime24 } from "../../utils/time";
+
+/** Saved times can be "14:30", "14:30:00" or "2:30 PM"; the form works in 24-hour "HH:mm" */
+const normaliseTime = (raw?: string) => {
+  const time = parseTime(raw);
+  return time ? toTime24(time) : "";
+};
 
 /** The initiative form's fields, shared by the form and the edit modal */
 // A skill/service or physical item the initiative needs; `quantity` is people for services
@@ -39,8 +46,8 @@ export const fieldsFromInitiative = (initiative: IndividualInitiativeProps, vide
   startDate: initiative.startDate ?? "",
   endDate: initiative.endDate ?? "",
   applicationDeadline: initiative.applicationDeadline ?? "",
-  attendanceFrom: initiative.attendanceHours?.from?.slice(0, 5) ?? "",
-  attendanceTo: initiative.attendanceHours?.to?.slice(0, 5) ?? "",
+  attendanceFrom: normaliseTime(initiative.attendanceHours?.from),
+  attendanceTo: normaliseTime(initiative.attendanceHours?.to),
   maxVolunteers: initiative.maxVolunteers ?? 0,
   requiredSkills: initiative.requiredSkills ?? [],
   specialRequirements: initiative.specialRequirements ?? "",

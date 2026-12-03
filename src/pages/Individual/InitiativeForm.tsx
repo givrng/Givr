@@ -6,6 +6,7 @@ import { interestCategories } from "../../components/interest";
 import LocationSelect from "../../components/form/LocationSelect";
 import DropdownSelect from "../../components/form/DropdownSelect";
 import { ItemNeedsEditor } from "../../components/form/ItemNeedsEditor";
+import { TimeSelect } from "../../components/form/TimeSelect";
 import { CloudinaryUpload } from "../../components/CloudinaryWidget";
 import useAuthFetch from "../../components/hooks/useAuthFetch";
 import { ITEM_NAME_MAX, ITEM_QUANTITY_MAX, MAX_ITEM_ROWS, parseQuantity, sanitizeItemNeeds, validateItemNeeds } from "../../utils/items";
@@ -88,7 +89,7 @@ const validate = (form: InitiativeFields, original?: InitiativeFields): Initiati
   else if (!isEditing && form.applicationDeadline < today) errors.applicationDeadline = "The deadline can't be in the past.";
   else if (form.startDate && form.applicationDeadline > form.startDate) errors.applicationDeadline = "Applications should close on or before the start date.";
 
-  if (!form.attendanceFrom || !form.attendanceTo) errors.attendanceFrom = "Set the daily start and finish times.";
+  if (!form.attendanceFrom || !form.attendanceTo) errors.attendanceFrom = "Set the daily start and finish times, including AM or PM.";
   else if (form.attendanceTo <= form.attendanceFrom) errors.attendanceFrom = "The finish time must be after the start time.";
 
   if (form.maxVolunteers < 1) errors.maxVolunteers = "Enter how many volunteers you can take (at least 1).";
@@ -309,12 +310,15 @@ export const InitiativeForm: React.FC<InitiativeFormProps> = ({ onCancel, onCrea
 
           <div className="mt-5">
             <p className={labelClassName}><Clock className="mr-1 inline-block text-[#1A73E8]" size={15} /> Daily hours <span className="text-[#1A73E8]">*</span></p>
-            <div className="flex max-w-sm items-center gap-2">
-              <label className="sr-only" htmlFor="initiative-from">Start time</label>
-              <input id="initiative-from" type="time" className={inputClassName} value={form.attendanceFrom} onChange={(event) => updateField("attendanceFrom", event.target.value)} aria-invalid={Boolean(errors.attendanceFrom)} />
-              <span className="text-sm text-[#676879]">to</span>
-              <label className="sr-only" htmlFor="initiative-to">Finish time</label>
-              <input id="initiative-to" type="time" className={inputClassName} value={form.attendanceTo} onChange={(event) => { updateField("attendanceTo", event.target.value); setErrors((current) => ({ ...current, attendanceFrom: "" })); }} aria-invalid={Boolean(errors.attendanceFrom)} />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#676879]" htmlFor="initiative-from">Starts</label>
+                <TimeSelect id="initiative-from" label="Start time" value={form.attendanceFrom} onChange={(value) => updateField("attendanceFrom", value)} invalid={Boolean(errors.attendanceFrom)} />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#676879]" htmlFor="initiative-to">Finishes</label>
+                <TimeSelect id="initiative-to" label="Finish time" value={form.attendanceTo} onChange={(value) => { updateField("attendanceTo", value); setErrors((current) => ({ ...current, attendanceFrom: "" })); }} invalid={Boolean(errors.attendanceFrom)} />
+              </div>
             </div>
             {fieldError("attendanceFrom")}
           </div>

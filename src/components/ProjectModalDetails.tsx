@@ -1,4 +1,5 @@
 import { Avatar } from "./Avatar";
+import { formatTimeRange } from "../utils/time";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { creatorIndividualName, isIndividualLed, projectOrganization, projectParticipantCount, type InitiativeResources, type ProjectProps } from "../interface/interfaces";
@@ -67,10 +68,7 @@ const ProjectDetailsModal: React.FC<{ project: ProjectProps; checkEligibility?: 
   const locationLabel = project.location?.lga || project.location?.state
     ? [project.location?.lga, project.location?.state].filter(Boolean).join(", ")
     : "";
-  const attendance =
-    project.attendanceHours?.from && project.attendanceHours?.to
-      ? `${project.attendanceHours.from} - ${project.attendanceHours.to}`
-      : "";
+  const attendance = formatTimeRange(project.attendanceHours?.from, project.attendanceHours?.to);
 
   return (
     <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
