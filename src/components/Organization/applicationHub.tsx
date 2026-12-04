@@ -24,6 +24,8 @@ import axios from "axios"
 import { applicationIdOf, type PagedResponse } from "../../interface/interfaces"
 
 const PARTICIPANTS_PAGE_SIZE = 100
+// Participants are listed one status at a time by the API
+const PARTICIPANT_STATUSES = ["IN_PROGRESS", "COMPLETED", "REJECTED"] as const
 
 /**
  * Accept/reject take VolunteerApplicationDto.applicationId. Only if the response has no application id at all,
@@ -226,15 +228,19 @@ export const ApplicationHub: React.FC<{ onProjectCompleted?: () => void }> = ({ 
     const {confirmAsk, ConfirmDialog} = useConfirmAsk({isOrg:true})
     const {alertMessage, AlertDialog} = useAlert({isOrg:true})
 
-    // Fetch list of applications when mounted
-    useEffect(()=>{
-        API().get("/projects/applicants")
+    // Applicants waiting for a decision (the API's default status is APPLIED; sent explicitly for clarity)
+    const fetchApplicants = ()=>
+        API().get("/projects/applicants", { params: { status: "APPLIED" } })
         .then((response)=>{
-            setApplications(response.data as VolunteerApplicationProps[])
+            setApplications(Array.isArray(response.data) ? response.data as VolunteerApplicationProps[] : [])
         })
         .catch(() => {
             // Silently handle — the user can still see participants
         })
+
+    // Fetch list of applications when mounted
+    useEffect(()=>{
+        void fetchApplicants()
         fetchParticipants()
     }, [])
 
@@ -256,7 +262,15 @@ export const ApplicationHub: React.FC<{ onProjectCompleted?: () => void }> = ({ 
             removeApplicantFromList(applicant)
             notifyAttentionChanged()
         }catch(err){
-            await alertMessage(apiErrorMessage(err, `Couldn't ${decision} this application. Please try again.`))
+            // The API refuses applications that aren't for this organization, or that were already decided
+            const status = axios.isAxiosError(err) ? err.response?.status : undefined
+            if(status && status >= 400 && status < 500){
+                void fetchApplicants()
+                notifyAttentionChanged()
+                await alertMessage("This application couldn't be updated. It may already have been decided, or it isn't for one of your projects. The list has been refreshed.")
+            }else{
+                await alertMessage(apiErrorMessage(err, `Couldn't ${decision} this application. Please try again.`))
+            }
         }finally{
             setIsLoading(false)
         }
@@ -290,10 +304,15 @@ export const ApplicationHub: React.FC<{ onProjectCompleted?: () => void }> = ({ 
 
     const fetchParticipants = async ()=>{
         try{
+            // The API returns one status per call (IN_PROGRESS by default), so ask for each and merge:
+            // completed and rejected participants stay visible as before.
             // Paged ({content, page}); storing the page object itself crashed the whole tab
-            const response = await API().get<PagedResponse<ParticipantProps> | ParticipantProps[]>("/projects/participants", { params: { pageNumber: 0, pageSize: PARTICIPANTS_PAGE_SIZE } })
-            const data = response.data
-            setParticipants(Array.isArray(data) ? data : Array.isArray(data?.content) ? data.content : [])
+            const lists = await Promise.all(PARTICIPANT_STATUSES.map(async status => {
+                const response = await API().get<PagedResponse<ParticipantProps> | ParticipantProps[]>("/projects/participants", { params: { status, pageNumber: 0, pageSize: PARTICIPANTS_PAGE_SIZE } })
+                const data = response.data
+                return Array.isArray(data) ? data : Array.isArray(data?.content) ? data.content : []
+            }))
+            setParticipants([...new Map(lists.flat().map(p => [p.id, p])).values()])
         }catch{
             setParticipants([])
         }

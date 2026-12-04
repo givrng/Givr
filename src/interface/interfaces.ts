@@ -584,6 +584,18 @@ export interface IndividualParticipationProps {
   endDate?: string;
 }
 
+/** GET /organization/projects/stats and /individual/initiative/stats. For organizations the donation counts are always 0 */
+export interface ProjectStats {
+  /** Organization: projects in DRAFT. Individual: initiatives with reviewStatus Approved */
+  publishableProjects: number;
+  /** Applications with status APPLIED */
+  pendingApplications: number;
+  /** Individual only: donations in Pending_acceptance */
+  pendingDonations: number;
+  /** Individual only: donations in Promised_Accepted */
+  acceptedDonations: number;
+}
+
 export interface PagedResponse<T> {
   content: T[];
   page: {

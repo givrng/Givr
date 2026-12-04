@@ -119,14 +119,20 @@ export const DashboardPage = () => {
     }, [dashboardIsMounted])
 
     // Tab counts: applicants waiting for a decision, and drafts ready to publish
-    const { data: tabCounts } = useAttentionCounts(() => loadOrganizationAttention(API()))
+    const { data: attention } = useAttentionCounts(() => loadOrganizationAttention(API()))
+    // Drafts only need attention once the organization is verified, since publishing needs verification
+    const isVerified = dashboard?.status === "VERIFIED"
+    const tabCounts = attention ? {
+        Applications: attention.pendingApplications,
+        "Project Management": dashboard?.status ? (isVerified ? attention.draftProjects : 0) : null,
+    } : undefined
 
     const notificationCount = loadSocketConnection?.totalCount || 0
     return <>
         <main>
             <DashboardHeader isOrganization={true}/>
             {<div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-15 ">
-                <UserDashboardInformation notificationCount={notificationCount} activeButton={active} buttons={[...buttons.keys()]} onClick={activateNavButton} username={dashboard.name} isOrganization={true} badges={tabCounts ?? undefined}/>
+                <UserDashboardInformation notificationCount={notificationCount} activeButton={active} buttons={[...buttons.keys()]} onClick={activateNavButton} username={dashboard.name} isOrganization={true} badges={tabCounts}/>
                 {active == "Dashboard" && dashboard && <Dashboard projects={[]} metrics={metrics} orgTriggerAction={quickAction} hasMounted={()=>setDashboardIsMounted(!dashboardIsMounted)} />}
                 {active == "Project Management" && <ProjectHub key={projectHubRefreshKey} isOrganization={true} orgTriggerAction={quickAction}/>}
                 {active == "Applications" && <ApplicationHub onProjectCompleted={() => {

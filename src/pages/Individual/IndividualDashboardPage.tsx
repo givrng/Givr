@@ -25,6 +25,17 @@ import type { IndividualApplicationProps, IndividualDonationProps, IndividualDon
 const tabs = ["Overview", "My initiatives", "Applications", "Participants", "Contributions"] as const;
 type DashboardTab = typeof tabs[number];
 
+type ApplicationStatusFilter = "APPLIED" | "APPROVED" | "REJECTED";
+const APPLICATION_FILTERS: [ApplicationStatusFilter, string][] = [["APPLIED", "Pending"], ["APPROVED", "Accepted"], ["REJECTED", "Rejected"]];
+const APPLICATION_STATUS_LABEL: Record<string, string> = { APPLIED: "Pending", APPROVED: "Accepted", REJECTED: "Rejected" };
+const EMPTY_APPLICATIONS: Record<ApplicationStatusFilter, { title: string; body: string }> = {
+  APPLIED: { title: "No applications waiting", body: "New volunteer applications for your initiatives will appear here for you to accept or reject." },
+  APPROVED: { title: "No accepted applications", body: "Applications you accept will appear here." },
+  REJECTED: { title: "No rejected applications", body: "Applications you reject will appear here." },
+};
+const PARTICIPANT_STATUSES = ["IN_PROGRESS", "COMPLETED", "REJECTED"] as const;
+const mergeById = <T extends { id: number | string }>(items: T[]) => [...new Map(items.map((item) => [item.id, item])).values()];
+
 const getErrorMessage = (error: unknown, fallback: string) => {
   if (axios.isAxiosError(error)) {
     const data = error.response?.data as { message?: unknown } | undefined;
@@ -111,6 +122,7 @@ export const IndividualDashboardPage: React.FC = () => {
   const [applicationTotalPages, setApplicationTotalPages] = useState(0);
   const [applicationsLoading, setApplicationsLoading] = useState(false);
   const [applicationsError, setApplicationsError] = useState("");
+  const [applicationStatus, setApplicationStatus] = useState<ApplicationStatusFilter>("APPLIED");
   const [participants, setParticipants] = useState<IndividualParticipationProps[]>([]);
   const [participantsLoading, setParticipantsLoading] = useState(false);
   const [participantsError, setParticipantsError] = useState("");
@@ -170,12 +182,13 @@ export const IndividualDashboardPage: React.FC = () => {
     }
   }, [individualApi]);
 
-  const loadApplications = useCallback(async (pageNum = 0) => {
+  // The API lists one status at a time (APPLIED by default), so the tab filters by status
+  const loadApplications = useCallback(async (pageNum = 0, status: ApplicationStatusFilter = applicationStatus) => {
     setApplicationsLoading(true);
     setApplicationsError("");
     try {
       const response = await individualApi.get<PagedResponse<IndividualApplicationProps>>("/initiative/applications", {
-        params: { pageNum, pageSize: 30 },
+        params: { status, pageNum, pageSize: 30 },
       });
       if (!Array.isArray(response.data?.content)) {
         throw new Error("The applications response was not in the expected format.");
@@ -189,17 +202,22 @@ export const IndividualDashboardPage: React.FC = () => {
     } finally {
       setApplicationsLoading(false);
     }
-  }, [individualApi]);
+  }, [individualApi, applicationStatus]);
 
   const loadParticipants = useCallback(async () => {
     setParticipantsLoading(true);
     setParticipantsError("");
     try {
-      const response = await individualApi.get<IndividualParticipationProps[]>("/initiative/participants");
-      if (!Array.isArray(response.data)) {
-        throw new Error("The participants response was not in the expected format.");
-      }
-      setParticipants(response.data);
+      // The API returns one status per call (IN_PROGRESS by default); ask for each so completed
+      // and rejected participants stay visible as before
+      const lists = await Promise.all(PARTICIPANT_STATUSES.map(async (status) => {
+        const response = await individualApi.get<IndividualParticipationProps[]>("/initiative/participants", { params: { status } });
+        if (!Array.isArray(response.data)) {
+          throw new Error("The participants response was not in the expected format.");
+        }
+        return response.data;
+      }));
+      setParticipants(mergeById(lists.flat()));
     } catch (error) {
       if (isMissingIndividualAccount(error)) { setParticipants([]); return; }
       setParticipantsError(getErrorMessage(error, "Could not load initiative participants."));
@@ -248,9 +266,14 @@ export const IndividualDashboardPage: React.FC = () => {
     const timer = setTimeout(() => void refreshAttention(), 400);
     return () => clearTimeout(timer);
   }, [initiatives, donations, applications, hasIndividualAccess, refreshAttention]);
+  // A draft whose payment is being confirmed isn't waiting on the creator, so it comes off the server's count.
+  // Payments are tracked for the approved drafts the page has loaded, plus the one just returned from Paystack.
+  const confirmingDrafts = new Set([
+    ...initiatives.filter((item) => item.status === "DRAFT" && item.reviewStatus === "Approved").map((item) => item.id),
+    ...(returnedId != null ? [returnedId] : []),
+  ].filter((id) => isConfirming(id))).size;
   const tabCounts: Partial<Record<DashboardTab, number | null>> = {
-    // A payment being confirmed isn't waiting on the creator
-    "My initiatives": attention?.publishableDraftIds ? attention.publishableDraftIds.filter((id) => !isConfirming(id)).length : null,
+    "My initiatives": attention?.publishableDrafts != null ? Math.max(0, attention.publishableDrafts - confirmingDrafts) : null,
     Applications: attention?.pendingApplications ?? null,
     Contributions: attention?.pendingContributions ?? null,
   };
@@ -461,7 +484,13 @@ export const IndividualDashboardPage: React.FC = () => {
       await individualApi.patch(endpoint, null);
       await loadApplications(applicationPage);
     } catch (error) {
-      setActionError(getErrorMessage(error, "Could not update the application."));
+      // The API refuses applications that aren't on the caller's initiatives (or were already decided
+      // elsewhere) with "initiative does not exist". Say what happened and show the current list.
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      setActionError(status && status >= 400 && status < 500
+        ? "This application couldn't be updated. It may already have been decided, or it isn't on one of your initiatives. The list has been refreshed."
+        : getErrorMessage(error, "Could not update the application."));
+      if (status && status >= 400 && status < 500) void loadApplications(applicationPage);
     } finally {
       setPendingAction("");
     }
@@ -774,14 +803,23 @@ export const IndividualDashboardPage: React.FC = () => {
                 Refresh
               </button>
             </div>
+            <div role="tablist" aria-label="Application status" className="mb-4 inline-flex rounded-lg bg-[#EEF1F5] p-1">
+              {APPLICATION_FILTERS.map(([status, label]) => (
+                <button key={status} type="button" role="tab" aria-selected={applicationStatus === status}
+                  onClick={() => setApplicationStatus(status)}
+                  className={`rounded-md px-3 py-1.5 text-sm font-semibold transition sm:px-4 ${applicationStatus === status ? "bg-white text-[#1A73E8] shadow-sm" : "text-[#676879] hover:text-[#323338]"}`}>
+                  {label}{status === "APPLIED" && <TabBadge count={tabCounts.Applications} />}
+                </button>
+              ))}
+            </div>
             {applicationsError && <p role="alert" className="mb-4 rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">{applicationsError}</p>}
             {applicationsLoading ? (
               <p role="status" className="border border-[#DDE3E8] bg-white px-6 py-10 text-center text-sm text-[#676879]">Loading applications…</p>
             ) : applications.length === 0 && !applicationsError ? (
               <div className="border border-dashed border-[#C3C6D4] bg-white px-6 py-12 text-center">
                 <Inbox className="mx-auto text-[#1A73E8]" size={30} />
-                <h3 className="mt-4 text-lg font-semibold">No applications to show</h3>
-                <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#676879]">Volunteer applications for your initiatives will appear here.</p>
+                <h3 className="mt-4 text-lg font-semibold">{EMPTY_APPLICATIONS[applicationStatus].title}</h3>
+                <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[#676879]">{EMPTY_APPLICATIONS[applicationStatus].body}</p>
               </div>
             ) : (
               <div className="space-y-3">
@@ -793,7 +831,7 @@ export const IndividualDashboardPage: React.FC = () => {
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-semibold">{application.firstname} {application.lastname}</h3>
-                            <span className="rounded-full bg-[#F3FAFA] px-2.5 py-1 text-xs font-medium text-[#676879]">{application.projectApplied.status}</span>
+                            <span className="rounded-full bg-[#F3FAFA] px-2.5 py-1 text-xs font-medium text-[#676879]">{APPLICATION_STATUS_LABEL[application.projectApplied.status] ?? application.projectApplied.status}</span>
                           </div>
                           <p className="mt-1 text-sm text-[#676879]">For {application.projectApplied.title} · Applied {formatDate(application.projectApplied.appliedAt)}</p>
                           <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#323338]">{application.reason}</p>
