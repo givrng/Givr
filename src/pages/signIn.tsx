@@ -25,12 +25,12 @@ export const SignInPage:React.FC<BasicNatigationProps> = ()=>{
         <Routes>
             <Route index element={<SelectRole isSignin={true}/>} />
             <Route path="volunteer/*" element={<SignInComp onToDashboard={()=>navigate(volunteerNext ?? redirectSiginPath, {replace: true})} toSignUp={"/signup/volunteer"} toForgotPassword="forgot"/>} />
-            <Route path='volunteer/forgot' element={<ForgotPasswordForm navProps={{
+            <Route path='volunteer/forgot' element={<ForgotPasswordForm  isOrg= {false}navProps={{
                 toSignUp:"/signup"
             }} />} /> 
 
             <Route path="organization/*" element={<SignInComp onToDashboard={()=>navigate(organizationNext ?? "/organization", {replace: true})} toSignUp="/signup/organization" toForgotPassword="forgot" isOrganization={true}/> } />
-            <Route path='organization/forgot' element={<ForgotPasswordForm navProps={{
+            <Route path='organization/forgot' element={<ForgotPasswordForm isOrg={true} navProps={{
                 toSignUp:"/signup"
             }} />} /> 
 
