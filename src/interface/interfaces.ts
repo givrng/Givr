@@ -21,6 +21,8 @@ export interface FeatureCardProps {
   color: 'red' | 'green' | 'yellow' | 'blue' | 'lock';
   cta?:string
   action?:()=>void
+  /** A line under the steps. highlight: shown as a callout, for something people must not miss */
+  footnote?: { text: string; highlight?: boolean }
 }
 
 export interface Cards {

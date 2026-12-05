@@ -1,8 +1,8 @@
 /**
  * Times of day for attendance hours. The API stores them as free text, and two formats exist:
  *  - initiatives send 24-hour "HH:mm" ("14:30")
- *  - organisation projects send 12-hour "hh:mm AM/PM" ("02:30 PM")
- * Older organisation data can also look like "14:30 PM" (a 24-hour time with a suffix), so parsing is lenient.
+ *  - organization projects send 12-hour "hh:mm AM/PM" ("02:30 PM")
+ * Older organization data can also look like "14:30 PM" (a 24-hour time with a suffix), so parsing is lenient.
  */
 
 export type Period = "AM" | "PM";
@@ -48,7 +48,7 @@ export const from12Hour = (hour: number, minutes: number, period: Period): TimeO
   minutes,
 });
 
-/** 12-hour "hh:mm AM", the format organisation projects already use */
+/** 12-hour "hh:mm AM", the format organization projects already use */
 export const toTime12 = (time: TimeOfDay) => {
   const { hour, minutes, period } = to12Hour(time);
   return `${pad(hour)}:${pad(minutes)} ${period}`;

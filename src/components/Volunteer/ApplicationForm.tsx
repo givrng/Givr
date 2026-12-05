@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { LucideMinus, LucidePlus, LucideSend, LucideX } from 'lucide-react';
+import { Info, LucideMinus, LucidePlus, LucideSend, LucideX } from 'lucide-react';
 import { useConfirmAsk } from '../hooks/useConfirm';
 import useAuthFetch from '../hooks/useAuthFetch';
 import { useAlert } from '../hooks/useAlert';
@@ -292,7 +292,7 @@ export const ApplicationForm: React.FC<ApplicationFormProps> = ({ onCancel, orga
     };
     const textFields: FieldConfig[] = [
         { id: 'aboutMe', label: 'Tell us about yourself', placeholder: 'Share a brief background...', required: true },
-        { id: 'reason', label: `Why do you want to join this ${listing}?`, placeholder: 'What motivates you to join?', required: true },
+        { id: 'reason', label: isInitiative ? 'Why do you want to join (or donate to) this initiative?' : `Why do you want to join this ${listing}?`, placeholder: isInitiative ? 'What motivates you to get involved?' : 'What motivates you to join?', required: true },
         { id: 'additionalInfo', label: 'Any additional information?', placeholder: 'Optional details...', required: false },
     ];
 
@@ -489,7 +489,11 @@ export const ApplicationForm: React.FC<ApplicationFormProps> = ({ onCancel, orga
                 })}
                 </ul>
                 )}
-                <p className="text-xs text-gray-500">The organizer reviews item pledges separately from your application, so they may accept your items even if your time isn't needed. Not available for the whole duration? Answer "No" below and your application will be sent as items only.</p>
+                {/* A callout, not fine print: it changes how people answer the availability question below */}
+                <div role="note" className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm leading-relaxed text-amber-900">
+                    <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-amber-600" />
+                    <p><strong className="font-semibold">Note:</strong> The organizer reviews item pledges separately from your application, so they may accept your items even if your time isn't needed. Not available for the whole duration? Answer "No" below and your application will be sent as items only.</p>
+                </div>
                 </div>
             )}
             {itemsError && <p role="alert" className="text-red-500 text-sm">{itemsError}</p>}

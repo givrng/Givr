@@ -37,7 +37,7 @@ interface TimeSelectProps {
   label: string;
   id?: string;
   invalid?: boolean;
-  /** Visual variant: the initiative form's or the organisation form's input style */
+  /** Visual variant: the initiative form's or the organization form's input style */
   variant?: "initiative" | "organization";
 }
 

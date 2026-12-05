@@ -27,6 +27,7 @@ const validate = (form: IdentityDetails, consent: boolean): FormErrors => {
   if (!NAME_PATTERN.test(form.firstname?.trim() ?? "")) errors.firstname = "Enter your first name as it appears on your ID.";
   if (form.middleName?.trim() && !NAME_PATTERN.test(form.middleName.trim())) errors.middleName = "Use letters, spaces, hyphens or apostrophes only.";
   if (!NAME_PATTERN.test(form.lastname?.trim() ?? "")) errors.lastname = "Enter your last name as it appears on your ID.";
+  if (!form.photoUrl) errors.photoUrl = "Upload a clear passport photograph of yourself.";
   if (!consent) errors.consent = "Please confirm before continuing.";
   return errors;
 };
@@ -111,8 +112,8 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
         firstname: form.firstname?.trim(),
         middleName: form.middleName?.trim() || undefined,
         lastname: form.lastname?.trim(),
-        // Optional on the backend; omit it rather than sending an empty string
-        individualLogo: form.photoUrl || undefined,
+        // Optional on the backend, required here (product decision, 5 Dec 2026)
+        individualLogo: form.photoUrl,
         // Required: Paystack returns the person here after paying
         callbackUrl: verificationCallbackUrl("volunteer"),
       });
@@ -155,7 +156,7 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
         <IdentityVerificationFields
           uploaderRole="volunteer"
           showMiddleName
-          photoOptional
+          photoHint="A clear passport photograph of you. It is used only to verify your identity and is not shown on your profile or initiatives."
           disabled={isSubmitting}
           value={form}
           onChange={handleChange}

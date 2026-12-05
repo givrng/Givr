@@ -25,8 +25,10 @@ type IdentityVerificationFieldsProps = {
   disabled?: boolean;
   /** Organizations may skip the contact person's ID; individuals may not */
   idOptional?: boolean;
-  /** Individuals may skip the photo: the backend doesn't require it for individual verification */
+  /** Show the photo as optional. The parent's validation decides whether it's actually required */
   photoOptional?: boolean;
+  /** Why we want the photo, shown under its heading */
+  photoHint?: string;
   showMiddleName?: boolean;
   errors?: IdentityDetailsErrors;
 };
@@ -49,6 +51,7 @@ export const IdentityVerificationFields = ({
   disabled = false,
   idOptional = false,
   photoOptional = false,
+  photoHint = "Please provide a clear passport photograph for verification",
   showMiddleName = false,
   errors = {},
 }: IdentityVerificationFieldsProps) => {
@@ -120,17 +123,13 @@ export const IdentityVerificationFields = ({
             3. User Image Capture{" "}
             {photoOptional ? <span className="text-red-500">(optional)</span> : <span className="text-red-500">*</span>}
           </h3>
-          <p className="text-sm text-gray-500">
-            {photoOptional
-              ? "A clear passport photograph helps volunteers recognise you on your initiatives"
-              : "Please provide a clear passport photograph for verification"}
-          </p>
+          <p className="text-sm text-gray-500">{photoHint}</p>
 
           {!value.photoUrl ? (
             <CloudinaryUpload
               role={uploaderRole}
               purpose="ID_PHOTO"
-              buttonText="Snap or Upload a passport photograph"
+              buttonText="Upload a passport photograph"
               max_size_MB={4}
               disabled={disabled}
               onUploadSuccess={(url) => onChange({ photoUrl: url })}

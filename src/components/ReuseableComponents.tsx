@@ -7,7 +7,7 @@ import { useModal } from "./hooks/useModal";
 import useAuthFetch from "./hooks/useAuthFetch";
 import { CreateProject } from "./Organization/createProjectForm";
 import ProjectDetailsModal from "./ProjectModalDetails";
-import { Download, LucideShare2, Users, ZoomIn } from "lucide-react";
+import { Download, LucideShare2, ShieldCheck, Users, ZoomIn } from "lucide-react";
 import  { useShareModal } from "./shareModal";
 import { useApplicationForm } from "./Volunteer/useApplicationForm";
 import { creatorIndividualName, isIndividualLed, projectOrganization, projectParticipantCount } from "../interface/interfaces";
@@ -123,7 +123,7 @@ export const FeatureCard: React.FC<FeatureCardProps> = ({ title, description, ic
 };
 
 
-export const PlatformCategory: React.FC<FeatureCardProps> = ({ color, description, title, cta, action }) => {
+export const PlatformCategory: React.FC<FeatureCardProps> = ({ color, description, title, cta, action, footnote }) => {
 
   let listBgColor = "bg-[#1A73E8]";
   if (color == 'green') {
@@ -132,17 +132,29 @@ export const PlatformCategory: React.FC<FeatureCardProps> = ({ color, descriptio
 
   if (typeof description == 'object') {
     return (
-      <div className='max-w-md mx-auto bg-white rounded-xl border border-blue-100 p-8 shadow-sm'>
+      <div className='flex h-full w-full max-w-md mx-auto flex-col bg-white rounded-xl border border-blue-100 p-8 shadow-sm'>
         <h2 className='text-2xl font-bold text-gray-900 mb-6'>{title}</h2>
 
         <ol className='space-y-4'>
           {description.map((text, index) => <li key={index} className='flex gap-2 text-left'>
-            <span className={`flex items-center justify-center w-6 h-6 rounded-full ${listBgColor} text-white text-sm font-medium`}>{index + 1}</span>
+            <span className={`flex shrink-0 items-center justify-center w-6 h-6 rounded-full ${listBgColor} text-white text-sm font-medium`}>{index + 1}</span>
             <span className='text-gray-700 w-full'>{text}</span>
           </li>)}
         </ol>
 
-        <Button variant={color == 'blue' ? 'primary' : 'green'} className='w-full mt-8 py-3' onClick={action}>{cta}</Button>
+        {footnote && (footnote.highlight ? (
+          <p className='mt-6 flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-left text-sm leading-relaxed text-blue-900'>
+            <ShieldCheck size={18} aria-hidden="true" className='mt-0.5 shrink-0 text-[#1A73E8]' />
+            <span>{footnote.text}</span>
+          </p>
+        ) : (
+          <p className='mt-6 text-left text-sm leading-relaxed text-gray-600'>{footnote.text}</p>
+        ))}
+
+        {/* mt-auto keeps the buttons level when the cards have different numbers of steps */}
+        <div className='mt-auto pt-8'>
+          <Button variant={color == 'blue' ? 'primary' : 'green'} className='w-full py-3' onClick={action}>{cta}</Button>
+        </div>
       </div>
     )
   }
@@ -412,7 +424,7 @@ export const ProjectCard:React.FC<ProjectComponentProps> = ({ id, title, organiz
   const creatorOrganization = projectOrganization({ creator, organization })
   const creatorName = creatorOrganization?.name || creatorIndividualName({ creator })
 
-  // Individual-led initiatives get their own look so they're recognisable at a glance in mixed lists
+  // Individual-led initiatives get their own look so they're recognizable at a glance in mixed lists
   const cardTone = isInitiative && !isOrganization
     ? "border-[#BFD6F8] bg-gradient-to-b from-[#EAF2FE]/70 to-white hover:border-[#1A73E8]/50"
     : "border-gray-200 bg-white hover:border-blue-200"

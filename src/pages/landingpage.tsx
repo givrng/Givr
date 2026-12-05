@@ -18,13 +18,13 @@ const HeroSection: React.FC<BasicNatigationProps> = ({ onToVolunteerSignUp, onTo
           <span className="block text-[#1A73E8]">Create Lasting Impact</span>
         </h1>
         <p className="text-lg text-gray-600 mb-8">
-          Whether you are volunteering or managing a project, get skill-matched opportunities,seamless coordination, meaningful recognition, and a smarter way to drive community service on Givr.
+          Volunteer your time, donate what's needed, start an initiative of your own, or run projects as an organization. Givr brings skill-matched opportunities, seamless coordination and meaningful recognition to community service.
         </p>
 
         {/* Call to action Buttons */}
         <div className="flex flex-col sm:flex-row space-y-4 sm:space-y-0 sm:space-x-4 mb-8">
-          {/* Sign up as a volunteer (Primary Button) */}
-          <Button variant="primary" className="text-base" onClick={onToVolunteerSignUp}>Sign up as a volunteer</Button>
+          {/* Sign up as an individual (Primary Button) */}
+          <Button variant="primary" className="text-base" onClick={onToVolunteerSignUp}>Sign up as an individual</Button>
           {/* Post a project (Secondary/Outline Button) */}
           <Button variant="secondary" className="text-base" onClick={onToOrgSignUp}>Post a project</Button>
         </div>
@@ -120,60 +120,55 @@ const ProblemSection: React.FC = () => {
   );
 };
 
-const MoreInfoSection: React.FC<BasicNatigationProps> = ({ onToOrgSignUp, onToVolunteerSignUp, onToIndividualSignUp }) => {
+const MoreInfoSection: React.FC<BasicNatigationProps> = ({ onToOrgSignUp, onToVolunteerSignUp }) => {
 
   const platformCategories: Array<FeatureCardProps> = [
     {
-      title: "For Volunteers",
+      title: "How Givr Works for Individuals",
       description: [
-        "Sign up with basic verification",
-        "Browse verfied opportunities by location and skills",
-        "Apply and get approved",
-        "Complete service and earn digital certificates"
+        "Find ways to contribute",
+        "Apply to get involved",
+        "Start something of your own",
+        "Bring your initiative to life",
       ],
+      footnote: {
+        text: "To create or participate in individual-led initiatives, you'll need to complete the one time initial access process.",
+        highlight: true,
+      },
       color: 'blue',
-      cta: "Sign up as a volunteer",
+      cta: "Sign up as an individual",
       action: onToVolunteerSignUp
     },
     {
-      title: "For Organization",
+      title: "How Givr Works for Organizations",
       description: [
-        "Register and get verified by our team",
-        "Post projects with clear requirements",
-        "Review volunteer with clear requirements",
-        "Rate volunteer and build relationships"
+        "Create an organization account",
+        "Post a project",
+        "Review applications",
+        "Manage your volunteers",
+        "Recognize their contributions",
       ],
+      footnote: {
+        text: "Record volunteer participation, provide feedback and ratings, and recognize the people who contributed to your work.",
+      },
       color: 'green',
-      cta: "Sign up as an Organization",
+      cta: "Sign up as an organization",
       action: onToOrgSignUp
     },
-    {
-      title: "For Individual Initiatives",
-      description: [
-        "Register and get verified by our team",
-        "Post projects with clear requirements",
-        "Review volunteer with clear requirements",
-        "Rate volunteer and build relationships"
-      ],
-      color: 'blue',
-      cta: "Sign up as an Individual",
-          action: onToIndividualSignUp
-    }
-
   ]
 
   return (<section className="py-20 bg-white">
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
       <h2 className="text-4xl md:text-5xl font-extrabold mb-4 text-gray-900">
-        How Givr works <br />
+        How Givr works
       </h2>
       <p className="text-lg text-gray-600 max-w-3xl mx-auto mb-16">
-        Two simple pathways to make volunteering work for everyone
+        Two simple pathways: one for individuals, one for organizations
       </p>
 
       {/* Feature Cards Grid */}
-      <div className="max-w-8xl mx-auto px-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+      <div className="max-w-5xl mx-auto px-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch">
           {platformCategories.map((category, index) => <PlatformCategory key={index} {...category} />)}
         </div>
       </div>
@@ -248,7 +243,7 @@ const CTASection: React.FC<BasicNatigationProps> = ({ onToOrgSignUp, onToVolunte
 
       {/* CTA Buttons */}
       <div className="flex flex-col sm:flex-row space-y-4 sm:space-y-0 sm:space-x-4 justify-center mb-8">
-        <Button variant="primary" className="text-base shadow-lg" onClick={onToVolunteerSignUp}>Sign up as a volunteer</Button>
+        <Button variant="primary" className="text-base shadow-lg" onClick={onToVolunteerSignUp}>Sign up as an individual</Button>
         <Button variant="secondary" className="text-base shadow-lg" onClick={onToOrgSignUp}>Post a project</Button>
       </div>
 
@@ -322,7 +317,7 @@ export default function LandingPage(navigation: BasicNatigationProps) {
       <main>
         <HeroSection onToOrgSignUp={navigation.onToOrgSignUp} onToVolunteerSignUp={navigation.onToVolunteerSignUp} />
         <ProblemSection />
-        <MoreInfoSection onToOrgSignUp={navigation.onToOrgSignUp} onToVolunteerSignUp={navigation.onToVolunteerSignUp} onToIndividualSignUp={navigation.onToIndividualSignUp} />
+        <MoreInfoSection onToOrgSignUp={navigation.onToOrgSignUp} onToVolunteerSignUp={navigation.onToVolunteerSignUp} />
         <CredibilitySection />
         <CTASection onToOrgSignUp={navigation.onToOrgSignUp} onToVolunteerSignUp={navigation.onToVolunteerSignUp} />
         <Footer />
