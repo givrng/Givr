@@ -390,7 +390,7 @@ export const ProjectCard:React.FC<ProjectComponentProps> = ({ id, title, organiz
           <p className="mt-2 text-sm leading-relaxed text-gray-600">{notice.body}</p>
           <div className="mt-5 flex justify-end gap-2">
             <Button variant="secondary" onClick={closeModal}>Close</Button>
-            {notice.canVerify && <Link to={VERIFY_IDENTITY_PATH} onClick={closeModal} className="rounded-lg bg-[#1A73E8] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Verify my identity</Link>}
+            {notice.canVerify && <Link to={VERIFY_IDENTITY_PATH} onClick={closeModal} className="rounded-lg bg-[#1A73E8] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Verify & unlock access</Link>}
           </div>
         </div>)
         return

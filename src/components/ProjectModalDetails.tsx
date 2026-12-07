@@ -106,7 +106,7 @@ const ProjectDetailsModal: React.FC<{ project: ProjectProps; checkEligibility?: 
           <p className="font-semibold">{notice.title}</p>
           <p className="mt-1 leading-relaxed">{notice.body}</p>
           {notice.canVerify && (
-            <Link to={VERIFY_IDENTITY_PATH} className="mt-3 inline-block font-semibold text-[#1A73E8] hover:underline">Verify my identity</Link>
+            <Link to={VERIFY_IDENTITY_PATH} className="mt-3 inline-block font-semibold text-[#1A73E8] hover:underline">Verify & unlock access</Link>
           )}
         </div>
       )}

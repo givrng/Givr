@@ -142,14 +142,14 @@ export const CreateInitiativeModal: React.FC<{ mode?: "create" | "edit" }> = ({ 
               {identityState === "in_review" ? <Clock3 size={34} /> : <ShieldCheck size={34} />}
             </span>
             <h3 className="mt-5 text-lg font-semibold">
-              {identityState === "in_review" ? "Your verification is in review" : "Verify your identity first"}
+              {identityState === "in_review" ? "Your verification is in review" : "Verify your account first"}
             </h3>
             <p className="mt-2 max-w-md text-sm leading-6 text-[#676879]">
               {identityState === "in_review"
                 ? "You'll be able to create initiatives as soon as your verification is approved. There's nothing else you need to do."
                 : identityState === "failed"
                   ? "Your last verification didn't go through. Check your name and ID number match your ID exactly, then try again. It takes a few minutes."
-                  : "Only verified individuals can create initiatives, so volunteers know who they're supporting. It takes a few minutes: enter your ID and a photo, then pay the verification fee on Paystack."}
+                  : "Only verified individuals can create initiatives, so people can feel confident knowing there's a verified, accountable person behind each initiative. It takes a few minutes: submit your ID and a photo, then pay the one-time Individual Access & Verification Fee on Paystack."}
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <button type="button" onClick={close} className="rounded-md border border-[#C3C6D4] px-4 py-2.5 text-sm font-semibold hover:bg-[#F8FAFC]">
@@ -157,7 +157,7 @@ export const CreateInitiativeModal: React.FC<{ mode?: "create" | "edit" }> = ({ 
               </button>
               {identityState !== "in_review" && (
                 <button type="button" onClick={() => navigate(VERIFY_IDENTITY_PATH)} className="inline-flex items-center gap-2 rounded-md bg-[#1A73E8] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#155FC0]">
-                  {identityState === "failed" ? "Try again" : "Verify identity"} <ArrowRight size={16} />
+                  {identityState === "failed" ? "Try again" : "Verify & unlock access"} <ArrowRight size={16} />
                 </button>
               )}
             </div>

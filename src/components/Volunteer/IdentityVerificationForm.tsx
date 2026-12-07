@@ -97,7 +97,7 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
     if (Object.keys(nextErrors).length) return;
 
     const confirmed = await confirmAsk({
-      question: "You'll be taken to Paystack to pay the verification fee. Continue?",
+      question: "You'll be taken to Paystack to pay the one-time Individual Access & Verification Fee. Continue?",
       trueAnswer: "Continue to payment",
       falseAnswer: "Cancel",
     });
@@ -148,8 +148,8 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
       <ConfirmDialog />
       <h3 className="text-lg font-semibold mb-1">Verify your identity</h3>
       <p className="mb-4 max-w-3xl text-sm leading-6 text-gray-500">
-        Verification is required to create and publish initiatives. It shows volunteers there's a real, accountable person behind each one.
-        After you submit, you'll pay the verification fee on Paystack and we'll review your details.
+        Verification is required to create and participate in individual-led initiatives. People can feel confident knowing there's a verified, accountable person behind each initiative.
+        After you submit, you'll pay the one-time Individual Access & Verification Fee on Paystack and we'll review your details. It doesn't cover the Initiative Activation Fee, which applies when you publish initiatives after your first free one.
       </p>
 
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-y-4">

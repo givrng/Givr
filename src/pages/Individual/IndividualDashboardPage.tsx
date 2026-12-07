@@ -95,7 +95,7 @@ const formatDate = (dateValue: string) => {
 
 export const IndividualDashboardPage: React.FC = () => {
   const routeLocation = useLocation();
-  // Back from Paystack after paying a publishing fee: open My initiatives and confirm the outcome there
+  // Back from Paystack after paying an Initiative Activation Fee: open My initiatives and confirm the outcome there
   const [returnedFromPaymentId] = useState<number | null>(() => readPublishedParam(routeLocation.search));
   // An initiative that just went live, for the success banner ("" title when it isn't known)
   const [justPublished, setJustPublished] = useState<{ title: string; paid: boolean } | null>(null);
@@ -320,7 +320,7 @@ export const IndividualDashboardPage: React.FC = () => {
       return;
     }
     if (result.kind === "payment_link_missing") {
-      setActionError("This initiative needs a publishing fee, but we couldn't open the payment page. Please try again later or contact support.");
+      setActionError("Publishing this initiative needs the Initiative Activation Fee, but we couldn't open the payment page. Please try again later or contact support.");
       return;
     }
     setJustPublished({ title: initiative.title ?? "", paid: false });
@@ -351,7 +351,7 @@ export const IndividualDashboardPage: React.FC = () => {
     // if either fails, the wording falls back to the general rule and the backend still decides
     const [fees, freeLeft] = await Promise.all([fetchPaymentFees(), fetchFreePublishCount(individualApi)]);
     const fee = formatNaira(fees?.initiativeCreationFee);
-    const feeText = fee ? `a ${fee} publishing fee` : "a publishing fee";
+    const feeText = fee ? `the ${fee} Initiative Activation Fee` : "the Initiative Activation Fee";
     const mustPay = freeLeft === 0;
     const confirmed = await confirmAsk({
       question: freeLeft === null
@@ -365,7 +365,7 @@ export const IndividualDashboardPage: React.FC = () => {
     if (!confirmed) return;
     // Already agreed to pay in the first question; otherwise the free count was unknown or out of date
     await runPublish(initiative, mustPay ? null : () => confirmAsk({
-      question: `You've used your free publish, so ${fee ? `publishing this initiative costs ${fee}` : "this initiative has a publishing fee"}. You'll pay securely on Paystack, and it goes live automatically once the payment is confirmed. Continue to payment?`,
+      question: `You've used your free publish, so publishing this initiative needs ${feeText}. You'll pay securely on Paystack, and it goes live automatically once the payment is confirmed. Continue to payment?`,
       trueAnswer: "Continue to Paystack",
       falseAnswer: "Not now",
     }));
@@ -547,14 +547,14 @@ export const IndividualDashboardPage: React.FC = () => {
           <div>
             <p className="text-sm font-semibold text-[#1A73E8]">INDIVIDUAL SPACE</p>
             <h1 className="mt-2 text-3xl font-bold">Your initiatives</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#676879]">Turn a concern into a community effort. Find people ready to contribute time, skills, or items.</p>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#676879]">Turn a concern into a community effort. Find people ready to contribute their time, skills or items.</p>
           </div>
           <div className="flex flex-wrap gap-3">
             {isLockedOut ? (
               <>
                 {(identityState === "unverified" || identityState === "failed") && (
                   <button type="button" onClick={() => navigate(VERIFY_IDENTITY_PATH)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[#1A73E8] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#155FC0]">
-                    <ShieldCheck size={17} /> {identityState === "failed" ? "Retry verification" : "Verify identity"}
+                    <ShieldCheck size={17} /> {identityState === "failed" ? "Retry verification" : "Verify & unlock access"}
                   </button>
                 )}
                 {/* Still clickable: the modal explains what's needed instead of failing silently */}
@@ -592,25 +592,31 @@ export const IndividualDashboardPage: React.FC = () => {
                 </span>
                 <div>
                   <h2 id="verification-gate-title" className="text-lg font-semibold">
-                    {identityState === "failed" ? "We couldn't verify your identity" : "Verify your identity to create initiatives"}
+                    {identityState === "failed" ? "We couldn't verify your identity" : "Verify your account to unlock individual initiatives"}
                   </h2>
-                  <p className="mt-1 max-w-2xl text-sm leading-6 text-[#676879]">
-                    {identityState === "failed"
-                      ? "Your name or ID number didn't match official records. Check that they're exactly as they appear on your ID, then try again."
-                      : "You can volunteer on projects right away. To start and publish your own initiative, we first confirm who you are, so volunteers and donors know there's a real, accountable person behind it."}
-                  </p>
+                  {identityState === "failed" ? (
+                    <p className="mt-1 max-w-2xl text-sm leading-6 text-[#676879]">
+                      Your name or ID number didn't match official records. Check that they're exactly as they appear on your ID, then try again.
+                    </p>
+                  ) : (
+                    <div className="mt-1 max-w-2xl space-y-2 text-sm leading-6 text-[#676879]">
+                      <p>Complete your verification to create your own initiatives and participate in initiatives created by other individuals.</p>
+                      <p>You can still apply for and volunteer on organization projects without completing this process. We verify individuals to help build trust and accountability within the individual initiatives community.</p>
+                    </div>
+                  )}
                 </div>
               </div>
               <button type="button" onClick={() => navigate(VERIFY_IDENTITY_PATH)} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-[#1A73E8] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#155FC0]">
-                {identityState === "failed" ? "Try again" : "Verify identity"} <ArrowRight size={16} />
+                {identityState === "failed" ? "Try again" : "Verify & unlock access"} <ArrowRight size={16} />
               </button>
             </div>
             {identityState === "unverified" && (
               <ol className="grid gap-px border-t border-[#E7EAEE] bg-[#E7EAEE] sm:grid-cols-3" aria-label="How verification works">
                 {[
-                  { icon: Fingerprint, title: "Enter your ID and a photo", detail: "NIN, driver's licence, voter's card or passport" },
-                  { icon: CreditCard, title: "Pay the verification fee", detail: "Securely on Paystack" },
-                  { icon: BadgeCheck, title: "We review your details", detail: "Then you can create initiatives" },
+                  // Only NIN and driver's licence are accepted (VolunteerVerificationDto.idType)
+                  { icon: Fingerprint, title: "Submit your ID and a photo", detail: "NIN or driver's licence" },
+                  { icon: CreditCard, title: "Pay the Individual Access & Verification Fee", detail: "One-time payment, securely processed through Paystack." },
+                  { icon: BadgeCheck, title: "We review and verify your details", detail: "Once approved, you can create and participate in individual-led initiatives." },
                 ].map(({ icon: Icon, title, detail }, index) => (
                   <li key={title} className="flex items-start gap-3 bg-[#F8FAFC] px-6 py-4">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-[#1A73E8] ring-1 ring-[#BFD7FB]">{index + 1}</span>
@@ -621,6 +627,11 @@ export const IndividualDashboardPage: React.FC = () => {
                   </li>
                 ))}
               </ol>
+            )}
+            {identityState === "unverified" && (
+              <p className="border-t border-[#E7EAEE] bg-[#F8FAFC] px-6 py-3 text-xs leading-5 text-[#676879]">
+                The Individual Access & Verification Fee is a one-time account payment. It doesn't cover the Initiative Activation Fee, which applies when you publish initiatives after your first free one.
+              </p>
             )}
           </section>
         )}
@@ -670,7 +681,7 @@ export const IndividualDashboardPage: React.FC = () => {
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="text-lg font-semibold">Lead an initiative and coordinate support</h2>
-                  <p className="mt-1 max-w-2xl text-sm leading-6 text-[#676879]">Volunteers can pledge time, skills, or physical items. Monetary donations are not part of the initiative donation API.</p>
+                  <p className="mt-1 max-w-2xl text-sm leading-6 text-[#676879]">Supporters pledge time, skills or items. Money donations aren't collected on Givr.</p>
                 </div>
                 <BadgeCheck className="hidden shrink-0 text-[#34A853] sm:block" size={34} />
               </div>
@@ -700,7 +711,7 @@ export const IndividualDashboardPage: React.FC = () => {
                 </p>
                 {isLockedOut ? (
                   identityState !== "in_review" && (
-                    <button type="button" onClick={() => navigate(VERIFY_IDENTITY_PATH)} className="mt-5 inline-flex items-center gap-2 rounded-md bg-[#1A73E8] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#155FC0]"><ShieldCheck size={16} /> Verify identity</button>
+                    <button type="button" onClick={() => navigate(VERIFY_IDENTITY_PATH)} className="mt-5 inline-flex items-center gap-2 rounded-md bg-[#1A73E8] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#155FC0]"><ShieldCheck size={16} /> Verify & unlock access</button>
                   )
                 ) : (
                   <button type="button" onClick={() => navigate("/individual/create-initiative")} className="mt-5 inline-flex items-center gap-2 rounded-md bg-[#1A73E8] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#155FC0]"><Plus size={16} /> Create initiative</button>
@@ -741,7 +752,7 @@ export const IndividualDashboardPage: React.FC = () => {
                         <button type="button" onClick={() => setViewingInitiative(initiative)} className="rounded-md border border-[#C3C6D4] px-3 py-2 text-sm font-semibold hover:bg-[#F8FAFC]">
                           View
                         </button>
-                        {/* No editing or deleting a draft while its publishing fee is being confirmed */}
+                        {/* No editing or deleting a draft while its Initiative Activation Fee is being confirmed */}
                         {EDITABLE_STATUSES.has(initiative.status) && paymentStage(initiative) !== "confirming" && (
                           <button type="button" onClick={() => navigate(`/individual/initiatives/${initiative.id}/edit`)} className="inline-flex items-center gap-1.5 rounded-md border border-[#1A73E8] px-3 py-2 text-sm font-semibold text-[#1A73E8] hover:bg-[#EAF2FE]">
                             <Pencil size={15} aria-hidden /> Edit
@@ -1050,7 +1061,7 @@ const ReviewBadge: React.FC<{ initiative: IndividualInitiativeProps }> = ({ init
 /** What the creator should do next, in plain words */
 const PAYMENT_HINTS = {
   confirming: { tone: "text-[#1A73E8]", text: "We're confirming your payment. Once it's confirmed this goes live automatically, so there's no need to pay again." },
-  unfinished: { tone: "text-amber-700", text: "You started paying the publishing fee but didn't finish. Continue payment picks up the same checkout, so you won't be charged twice." },
+  unfinished: { tone: "text-amber-700", text: "You started paying the Initiative Activation Fee but didn't finish. Continue payment picks up the same checkout, so you won't be charged twice." },
   failed: { tone: "text-red-700", text: "The last payment didn't go through, so this hasn't been published. Try again to pay." },
 } as const;
 

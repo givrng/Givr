@@ -20,7 +20,7 @@ export function draftReviewState(initiative: Pick<IndividualInitiativeProps, "re
 /** Query parameter on the return URL that names the initiative being published */
 export const PUBLISHED_PARAM = "published";
 
-/** Where Paystack sends the creator back after paying the publishing fee */
+/** Where Paystack sends the creator back after paying the Initiative Activation Fee */
 export function publishCallbackUrl(initiativeId: number): string {
   const url = new URL("/individual", window.location.origin);
   url.searchParams.set(PUBLISHED_PARAM, String(initiativeId));
