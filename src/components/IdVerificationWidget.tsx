@@ -3,7 +3,7 @@ import React, { useEffect, useId } from "react";
 import { CloudinaryUpload } from "./CloudinaryWidget";
 import { ID_TYPES, type IdType, type OrganizationProps } from "../interface/interfaces";
 import { IDCardInput } from "./IDCardInput";
-import type { UploaderRole } from "./hooks/useMediaUpload";
+import type { MediaPurpose, UploaderRole } from "./hooks/useMediaUpload";
 
 /** The identity details both organizations (contact person) and individuals verify with */
 export type IdentityDetails = {
@@ -29,7 +29,18 @@ type IdentityVerificationFieldsProps = {
   photoOptional?: boolean;
   /** Why we want the photo, shown under its heading */
   photoHint?: string;
+  photoTitle?: string;
+  photoButtonText?: string;
+  /** Which upload signature the photo uses */
+  photoPurpose?: MediaPurpose;
+  /** Label on a photo that's already there, e.g. one pre-filled from the profile */
+  photoBadge?: string;
   showMiddleName?: boolean;
+  footerNote?: string;
+  /** Extra fields under the name inputs (individuals: date of birth, gender) */
+  personalExtra?: React.ReactNode;
+  /** Whole sections between the name and the photo (individuals: education, employment). Each counts as one step */
+  extraSections?: { title: string; hint?: string; content: React.ReactNode }[];
   errors?: IdentityDetailsErrors;
 };
 
@@ -52,7 +63,14 @@ export const IdentityVerificationFields = ({
   idOptional = false,
   photoOptional = false,
   photoHint = "Please provide a clear passport photograph for verification",
+  photoTitle = "User Image Capture",
+  photoButtonText = "Upload a passport photograph",
+  photoPurpose = "ID_PHOTO",
+  photoBadge = "Uploaded Successfully",
   showMiddleName = false,
+  footerNote = "Secure encryption. Your data is only used for verification.",
+  personalExtra,
+  extraSections = [],
   errors = {},
 }: IdentityVerificationFieldsProps) => {
   const errorIdPrefix = useId();
@@ -116,11 +134,20 @@ export const IdentityVerificationFields = ({
               <FieldError id={`${errorIdPrefix}-lastname`} message={errors.lastname} />
             </div>
           </div>
+          {personalExtra && <div className="space-y-5 pt-2">{personalExtra}</div>}
         </div>
+
+        {extraSections.map((section, index) => (
+          <div key={section.title} className="space-y-4">
+            <h3 className="text-lg font-bold text-gray-900">{index + 3}. {section.title}<span className="text-red-500">*</span></h3>
+            {section.hint && <p className="text-sm text-gray-500">{section.hint}</p>}
+            {section.content}
+          </div>
+        ))}
 
         <div className="space-y-4">
           <h3 className="text-lg font-bold text-gray-900">
-            3. User Image Capture{" "}
+            {extraSections.length + 3}. {photoTitle}{" "}
             {photoOptional ? <span className="text-red-500">(optional)</span> : <span className="text-red-500">*</span>}
           </h3>
           <p className="text-sm text-gray-500">{photoHint}</p>
@@ -128,8 +155,8 @@ export const IdentityVerificationFields = ({
           {!value.photoUrl ? (
             <CloudinaryUpload
               role={uploaderRole}
-              purpose="ID_PHOTO"
-              buttonText="Upload a passport photograph"
+              purpose={photoPurpose}
+              buttonText={photoButtonText}
               max_size_MB={4}
               disabled={disabled}
               onUploadSuccess={(url) => onChange({ photoUrl: url })}
@@ -156,9 +183,16 @@ export const IdentityVerificationFields = ({
               </div>
               <div className="absolute bottom-3 left-3 flex items-center gap-1.5 bg-white/90 backdrop-blur px-3 py-1 rounded-full text-xs font-bold text-green-600 shadow-sm border border-green-100">
                 <CheckCircle2 size={14} />
-                Uploaded Successfully
+                {photoBadge}
               </div>
             </div>
+          )}
+          {/* The overlay above needs hover, which phones don't have */}
+          {value.photoUrl && (
+            <button type="button" onClick={() => onChange({ photoUrl: "" })} disabled={disabled}
+              className="text-sm font-semibold text-[#1A73E8] hover:underline disabled:opacity-50">
+              Use a different photo
+            </button>
           )}
           <FieldError message={errors.photoUrl} />
         </div>
@@ -167,7 +201,7 @@ export const IdentityVerificationFields = ({
       <div className="bg-gray-50 px-6 py-4 border-t border-gray-100">
         <div className="flex items-center gap-2 text-xs text-gray-400">
           <ShieldCheck size={14} />
-          <span>Secure encryption. Your data is only used for verification.</span>
+          <span>{footerNote}</span>
         </div>
       </div>
     </div>

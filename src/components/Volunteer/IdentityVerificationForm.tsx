@@ -6,19 +6,33 @@ import useAuthFetch from "../hooks/useAuthFetch";
 import { useConfirmAsk } from "../hooks/useConfirm";
 import { isTrustedCheckoutUrl, verificationCallbackUrl } from "../../utils/verification";
 import { ID_TYPES, type ProfileProps } from "../../interface/interfaces";
+import { usableImageUrl } from "../../utils/avatar";
+import {
+  EMPTY_DATE, checkDateOfBirth, isEducationLevel, isEmploymentLevel, isGender,
+  type DateParts, type EducationLevel, type EmploymentLevel, type Gender,
+} from "../../utils/verificationProfile";
+import { DateOfBirthField, EducationField, EmploymentField, GenderField } from "./VerificationAboutYou";
 
 type IdentityVerificationFormProps = {
   profile: ProfileProps;
   onClose: () => void;
 };
 
-type FormErrors = IdentityDetailsErrors & { consent?: string };
+/** Required by POST /volunteer/profile/initiate/verification since Dec 2026. GET /volunteer/profile doesn't return them */
+type AboutYou = {
+  dateOfBirth: DateParts;
+  gender?: Gender;
+  educationLevel?: EducationLevel;
+  employmentLevel?: EmploymentLevel;
+};
+type FormState = IdentityDetails & AboutYou;
+type FormErrors = IdentityDetailsErrors & { consent?: string; dateOfBirth?: string; gender?: string; educationLevel?: string; employmentLevel?: string };
 
 const NAME_PATTERN = /^[A-Za-z][A-Za-z' -]{0,49}$/;
-// The ID number is sensitive, so only the rest of the form survives a refresh
+// Survives a refresh. The ID number and date of birth are left out: they're the sensitive part and quick to retype
 const DRAFT_KEY = "individual_verification_draft";
 
-const validate = (form: IdentityDetails, consent: boolean): FormErrors => {
+const validate = (form: FormState, consent: boolean): FormErrors => {
   const errors: FormErrors = {};
   const idNumber = form.idNumber?.trim() ?? "";
   if (!idNumber) errors.idNumber = "Enter your ID number.";
@@ -27,16 +41,21 @@ const validate = (form: IdentityDetails, consent: boolean): FormErrors => {
   if (!NAME_PATTERN.test(form.firstname?.trim() ?? "")) errors.firstname = "Enter your first name as it appears on your ID.";
   if (form.middleName?.trim() && !NAME_PATTERN.test(form.middleName.trim())) errors.middleName = "Use letters, spaces, hyphens or apostrophes only.";
   if (!NAME_PATTERN.test(form.lastname?.trim() ?? "")) errors.lastname = "Enter your last name as it appears on your ID.";
-  if (!form.photoUrl) errors.photoUrl = "Upload a clear passport photograph of yourself.";
+  const dateOfBirth = checkDateOfBirth(form.dateOfBirth);
+  if ("error" in dateOfBirth) errors.dateOfBirth = dateOfBirth.error;
+  if (!form.gender) errors.gender = "Choose your gender as shown on your ID.";
+  if (!form.educationLevel) errors.educationLevel = "Choose your highest level of education.";
+  if (!form.employmentLevel) errors.employmentLevel = "Choose your employment status.";
+  if (!form.photoUrl) errors.photoUrl = "Add a clear, recent photo of your face.";
   if (!consent) errors.consent = "Please confirm before continuing.";
   return errors;
 };
 
-const readDraft = (): Partial<IdentityDetails> => {
+const readDraft = (): Partial<FormState> => {
   try {
     const raw = sessionStorage.getItem(DRAFT_KEY);
     if (!raw) return {};
-    const { idType, firstname, middleName, lastname, photoUrl } = JSON.parse(raw) as Partial<IdentityDetails>;
+    const { idType, firstname, middleName, lastname, photoUrl, gender, educationLevel, employmentLevel } = JSON.parse(raw) as Partial<FormState>;
     // Drop anything unexpected, including ID types the backend no longer accepts
     return {
       ...(idType && (ID_TYPES as readonly string[]).includes(idType) ? { idType } : {}),
@@ -44,6 +63,9 @@ const readDraft = (): Partial<IdentityDetails> => {
       ...(typeof middleName === "string" ? { middleName } : {}),
       ...(typeof lastname === "string" ? { lastname } : {}),
       ...(typeof photoUrl === "string" && photoUrl.startsWith("https://res.cloudinary.com/") ? { photoUrl } : {}),
+      ...(isGender(gender) ? { gender } : {}),
+      ...(isEducationLevel(educationLevel) ? { educationLevel } : {}),
+      ...(isEmploymentLevel(employmentLevel) ? { employmentLevel } : {}),
     };
   } catch {
     return {};
@@ -58,14 +80,17 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
   const { API } = useAuthFetch("volunteer");
   const { confirmAsk, ConfirmDialog } = useConfirmAsk({ isOrg: false });
 
-  const [form, setForm] = useState<IdentityDetails>(() => ({
+  // Their current profile picture, if it's a real photo we can load: verification replaces it anyway
+  const currentPhoto = usableImageUrl(profile.profileUrl) ?? "";
+  const [form, setForm] = useState<FormState>(() => ({
     idType: "NIN",
     idNumber: "",
     // Pre-filled from the profile; the user confirms they match their ID
     firstname: profile.firstname ?? "",
     middleName: profile.middleName ?? "",
     lastname: profile.lastname ?? "",
-    photoUrl: "",
+    photoUrl: currentPhoto,
+    dateOfBirth: EMPTY_DATE,
     ...readDraft(),
   }));
   const [consent, setConsent] = useState(false);
@@ -74,17 +99,17 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    const { idNumber: _omit, ...draft } = form;
-    void _omit;
+    const { idNumber: _id, dateOfBirth: _dob, ...draft } = form;
+    void _id; void _dob;
     try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch { /* storage unavailable */ }
   }, [form]);
 
-  const handleChange = (patch: Partial<IdentityDetails>) => {
+  const handleChange = (patch: Partial<FormState>) => {
     const next = { ...patch };
     setForm((current) => ({ ...current, ...next }));
     setErrors((current) => {
       const cleared = { ...current };
-      (Object.keys(next) as (keyof IdentityDetails)[]).forEach((key) => { delete cleared[key]; });
+      (Object.keys(next) as (keyof FormErrors)[]).forEach((key) => { delete cleared[key]; });
       return cleared;
     });
     setSubmitError("");
@@ -94,7 +119,13 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
     event.preventDefault();
     const nextErrors = validate(form, consent);
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length) return;
+    if (Object.keys(nextErrors).length) {
+      // Take people to the first problem rather than leaving them to scroll for it
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"], [role="alert"]')?.scrollIntoView({ block: "center", behavior: "smooth" }));
+      return;
+    }
+    const dateOfBirth = checkDateOfBirth(form.dateOfBirth);
+    if (!("iso" in dateOfBirth)) return;
 
     const confirmed = await confirmAsk({
       question: "You'll be taken to Paystack to pay the one-time Individual Access & Verification Fee. Continue?",
@@ -112,7 +143,13 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
         firstname: form.firstname?.trim(),
         middleName: form.middleName?.trim() || undefined,
         lastname: form.lastname?.trim(),
-        // Optional on the backend, required here (product decision, 5 Dec 2026)
+        dateOfBirth: dateOfBirth.iso,
+        gender: form.gender,
+        educationLevel: form.educationLevel,
+        employmentLevel: form.employmentLevel,
+        // One photo for both: profileUrl is required and becomes their profile picture straight away;
+        // individualLogo (optional) is what the admin verification review shows
+        profileUrl: form.photoUrl,
         individualLogo: form.photoUrl,
         // Required: Paystack returns the person here after paying
         callbackUrl: verificationCallbackUrl("volunteer"),
@@ -156,7 +193,26 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
         <IdentityVerificationFields
           uploaderRole="volunteer"
           showMiddleName
-          photoHint="A clear passport photograph of you. It is used only to verify your identity and is not shown on your profile or initiatives."
+          personalExtra={<>
+            <DateOfBirthField value={form.dateOfBirth} onChange={(dateOfBirth) => handleChange({ dateOfBirth })} error={errors.dateOfBirth} disabled={isSubmitting} />
+            <GenderField value={form.gender} onChange={(gender) => handleChange({ gender })} error={errors.gender} disabled={isSubmitting} />
+          </>}
+          extraSections={[{
+            title: "About you",
+            hint: "Saved to your account once you're verified. It isn't shown on your public profile.",
+            content: (
+              <div className="grid gap-4 md:grid-cols-2">
+                <EducationField value={form.educationLevel} onChange={(educationLevel) => handleChange({ educationLevel })} error={errors.educationLevel} disabled={isSubmitting} />
+                <EmploymentField value={form.employmentLevel} onChange={(employmentLevel) => handleChange({ employmentLevel })} error={errors.employmentLevel} disabled={isSubmitting} />
+              </div>
+            ),
+          }]}
+          photoTitle="Your photo"
+          photoPurpose="AVATAR"
+          photoButtonText="Upload a photo of yourself"
+          photoHint="A clear, recent photo of your face, like a passport photo. It also becomes your Givr profile picture."
+          photoBadge={currentPhoto && form.photoUrl === currentPhoto ? "Your current profile photo" : "Uploaded"}
+          footerNote="Secure encryption. Your ID number is only used to verify your identity."
           disabled={isSubmitting}
           value={form}
           onChange={handleChange}
