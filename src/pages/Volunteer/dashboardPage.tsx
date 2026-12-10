@@ -20,7 +20,12 @@ export const DashboardPage = () => {
     // ?verify=identity (from the Initiatives page, or a "Verify my identity" link anywhere in the app) opens the
     // profile on the identity verification form. Counted, so every click opens it, not only the first page load
     const [verifyRequest, setVerifyRequest] = useState(() => searchParams.get("verify") === "identity" ? 1 : 0)
-    const [active, setActive] = useState<NavTypes>(verifyRequest > 0 ? "Profile & Achievements" : "Dashboard");
+    const [active, setActive] = useState<NavTypes>(() => {
+        if (verifyRequest > 0) return "Profile & Achievements";
+        // ?tab=opportunities (from the public "Opportunities" link) opens the Find Opportunities tab directly
+        if (searchParams.get("tab") === "opportunities") return "Find Opportunities";
+        return "Dashboard";
+    });
     const [dashboardIsMounted, setDashboardIsMounted] = useState(false)
     const navigate = useNavigate()
     const [volunteerDashboard, setVolunteerDashboard] = useState<VolunteerDashboardProps>({

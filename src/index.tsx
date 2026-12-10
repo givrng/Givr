@@ -1,4 +1,4 @@
-import { Route, Routes, useNavigate } from "react-router-dom"
+import { Navigate, Route, Routes, useNavigate } from "react-router-dom"
 import LandingPage from "./pages/landingpage"
 import { SignInPage } from "./pages/signIn"
 import { SignUpPage } from "./pages/signup"
@@ -8,7 +8,6 @@ import { IndividualApp } from "./individualApp"
 import { PageNotFound } from "./pages/Volunteer/404 Page"
 
 import { AuthenticatedFlagProvider } from "./components/Auth/AuthContext"
-import ComingSoon from "./pages/Volunteer/comingSoon"
 import { CertificateVerificationPage } from "./pages/Volunteer/certificateVerificationPage"
 import { lazy, Suspense, type ReactNode } from "react"
 
@@ -60,8 +59,10 @@ export const IndexPage = ()=>{
               path="*"
               element={<PageNotFound toDashBoard="/" />}
             />
-            <Route path="/opportunities" element={<ComingSoon dashboardPath="/" buttonLabel="Return Home"/>} />
-            <Route path="/organizations" element={<ComingSoon dashboardPath="/" buttonLabel="Return Home"/>} />
+            {/* "Opportunities" and "Organizations" send visitors to the matching role's pages;
+                RequireAuth there asks them to sign in with the right account type and brings them back */}
+            <Route path="/opportunities" element={<Navigate to="/volunteer?tab=opportunities" replace />} />
+            <Route path="/organizations" element={<Navigate to="/organization" replace />} />
             <Route path="/certificates/*" element={<CertificateVerificationPage public />} />
           </Routes>
         </AuthenticatedFlagProvider>
