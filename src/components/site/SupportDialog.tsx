@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, Copy, Mail, MessageCircle, Phone } from "lucide-react";
+import { Check, Copy, ExternalLink, Mail, MessageCircle, Phone } from "lucide-react";
 import { Dialog, DialogBody } from "../Dialog";
 import {
   SUPPORT_EMAIL,
   SUPPORT_PHONE_DISPLAY,
   SUPPORT_PHONE_TEL,
   SUPPORT_WHATSAPP_URL,
+  supportGmailUrl,
   supportMailto,
 } from "../../utils/contact";
 
@@ -94,20 +95,31 @@ function ContactView({ onSwitch }: { onSwitch: () => void }) {
           </div>
         </div>
         {topic.tip && <p className="mt-4 text-sm text-gray-600">{topic.tip}</p>}
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+        <div className="mt-5 space-y-3">
           <a
             href={supportMailto(`Givr: ${topic.label}`)}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#1877F2] px-4 text-sm font-semibold text-white shadow-md transition hover:bg-[#156cd4]"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#1877F2] px-4 text-sm font-semibold text-white shadow-md transition hover:bg-[#156cd4]"
           >
             <Mail size={16} aria-hidden="true" />
             Open email app
           </a>
-          <CopyButton text={SUPPORT_EMAIL} label="Copy email address" copyState={copyState} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <a
+              href={supportGmailUrl(`Givr: ${topic.label}`)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-700 transition hover:bg-gray-100"
+            >
+              <ExternalLink size={16} aria-hidden="true" />
+              Open in Gmail
+            </a>
+            <CopyButton text={SUPPORT_EMAIL} label="Copy email address" copyState={copyState} />
+          </div>
         </div>
         <p className="mt-3 text-xs text-gray-500" aria-live="polite">
           {copyState.failed
             ? "Your browser didn't allow copying. Select the address above and copy it."
-            : "No email app on this device? Copy the address and write to us from Gmail or any email service."}
+            : "No email app on this device? Open in Gmail, or copy the address and write from any email service."}
         </p>
       </div>
 
