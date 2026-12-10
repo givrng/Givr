@@ -36,7 +36,7 @@ const ORGANIZATION_POINTS = [
 const INDIVIDUAL_POINTS = [
   "Discover volunteering opportunities and apply to projects",
   "Contribute your time and skills",
-  "Offer services",
+  "Offer services and donate items",
   "Create initiatives of your own and find people willing to help bring them to life",
   "Share your initiative links to invite others to participate",
 ];
