@@ -3,6 +3,7 @@ import React, { useState, useCallback, } from "react";
 import Input from "../form/Input";
 import { Button } from "../ReuseableComponents";
 import LocationSelect from "../form/LocationSelect";
+import { SignupConsent } from "../site/SignupConsent";
 
 import { useSignup } from "../Volunteer/sign-up/SignupContext";
 import type { FormFields } from "../../pages/Volunteer/volunteerSignup";
@@ -270,6 +271,7 @@ const UserDetails:React.FC<{formData:FormFields; setFormData:(d: React.SetStateA
             <GoogleIcon />
             Continue With Google
           </Button>
+          <SignupConsent />
           </div>
         </form>
       </div>

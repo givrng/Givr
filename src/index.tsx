@@ -10,6 +10,14 @@ import { PageNotFound } from "./pages/Volunteer/404 Page"
 import { AuthenticatedFlagProvider } from "./components/Auth/AuthContext"
 import ComingSoon from "./pages/Volunteer/comingSoon"
 import { CertificateVerificationPage } from "./pages/Volunteer/certificateVerificationPage"
+import { lazy, Suspense, type ReactNode } from "react"
+
+// Loaded on demand: the policy text is ~35 KB that most visitors never open
+const AboutPage = lazy(() => import("./pages/public/AboutPage"))
+const LegalPage = lazy(() => import("./pages/public/LegalPage"))
+const OnDemand = ({ children }: { children: ReactNode }) => (
+  <Suspense fallback={<div className="min-h-screen bg-[#F7FAFC]" aria-busy="true" />}>{children}</Suspense>
+)
 
 export const IndexPage = ()=>{
     const navigate = useNavigate()
@@ -42,6 +50,9 @@ export const IndexPage = ()=>{
               }
             />
             <Route path="signup/*" element={<SignUpPage />} />
+            <Route path="about" element={<OnDemand><AboutPage /></OnDemand>} />
+            <Route path="terms" element={<OnDemand><LegalPage document="terms" /></OnDemand>} />
+            <Route path="privacy" element={<OnDemand><LegalPage document="privacy" /></OnDemand>} />
             <Route path="volunteer/*" element={<VolunteerApp />} />
             <Route path="organization/*" element={<OrganizationApp />} />
             <Route path="individual/*" element={<IndividualApp />} />

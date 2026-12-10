@@ -1,103 +1,84 @@
 "use client";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import DropdownSelect from "./DropdownSelect";
+import { LGAS_BY_STATE, NIGERIA_STATES, toKnownLga, toKnownState } from "../../utils/nigeriaLocations";
 
 type Props = {
   onChange: (value: { state: string; lga: string }) => void;
-    // error: string | boolean;
   error?: { state?: string; lga?: string };
-  state?:string;
-  lga?:string;
+  /** Saved values; may arrive after the first render (edit pages load the profile first) */
+  state?: string;
+  lga?: string;
   mobileFriendly?: boolean;
 };
 
+/** A saved state in the list's spelling; a value we can't place is kept as typed, so saving never wipes it */
+const resolveState = (value?: string) => toKnownState(value) || value?.trim() || "";
+const resolveLga = (state: string, value?: string) => toKnownLga(state, value) || value?.trim() || "";
+
+/** The saved value goes first if it isn't in the list, so it still shows as selected */
+const withSaved = (options: readonly string[], saved: string) =>
+  saved && !options.includes(saved) ? [saved, ...options] : [...options];
+
 const LocationSelect: React.FC<Props> = ({ onChange, error, state, lga, mobileFriendly = false }) => {
-  const [states, setStates] = useState<string[]>([]);
-  const [lgas, setLgas] = useState<string[]>([]);
-  const [selectedState, setSelectedState] = useState<string>("");
-  const [selectedLga, setSelectedLga] = useState<string>("");
+  const [selectedState, setSelectedState] = useState(() => resolveState(state));
+  const [selectedLga, setSelectedLga] = useState(() => resolveLga(resolveState(state), lga));
+  const stateId = useId();
+  const lgaId = useId();
 
-  // Fetch states when component mounts
+  // Pick up saved values that arrive after the first render. Our own changes come back
+  // through the parent unchanged, so this only acts on genuinely new values.
   useEffect(() => {
-    const fetchStates = async () => {
-      try {
-        const res = await fetch("https://nga-states-lga.onrender.com/fetch");
-        const data = await res.json();
-        setStates(data);
-      } catch (error) {
-        console.error("Failed to fetch states:", error);
-      }
-    };
-    fetchStates();
-    if(state)
-      setSelectedState(state)
-
-  }, []);
-
-  // Fetch LGAs when a state is selected
-  useEffect(() => {
-    const fetchLgas = async () => {
-      if (selectedState) {
-        try {
-          const res = await fetch(
-            `https://nga-states-lga.onrender.com/?state=${selectedState}`
-          );
-          const data = await res.json();
-          setLgas(data);
-        } catch (error) {
-          console.error("Failed to fetch LGAs:", error);
-        }
-      } else {
-        setLgas([]);
-      }
-    };
-    fetchLgas();
-    if(lga)
-      setSelectedLga(lga)
-    
-  }, [selectedState]);
+    if (!state) return;
+    const nextState = resolveState(state);
+    setSelectedState(nextState);
+    setSelectedLga((current) => (lga ? resolveLga(nextState, lga) : current));
+  }, [state, lga]);
 
   // Notify parent when changes occur
   useEffect(() => {
     onChange({ state: selectedState, lga: selectedLga });
   }, [selectedState, selectedLga, onChange]);
 
+  const states = withSaved(NIGERIA_STATES, selectedState);
+  const lgas = selectedState ? withSaved(LGAS_BY_STATE[selectedState] ?? [], selectedLga) : [];
 
+  const chooseState = (value: string) => {
+    if (value === selectedState) return;
+    setSelectedState(value);
+    setSelectedLga("");
+  };
 
   return (
     <div className={"flex flex-col gap-4"}>
       {/* State Select */}
       <div className="flex flex-col">
-        <label htmlFor={mobileFriendly ? "location-state" : undefined} className="text-xs sm:text-sm   text-[#323338]">
+        <label htmlFor={stateId} className="text-xs sm:text-sm   text-[#323338]">
           Select State
         </label>
         {mobileFriendly ? (
           <DropdownSelect
-            id="location-state"
+            id={stateId}
             value={selectedState}
             options={states}
             placeholder="Select State"
-            onChange={(value) => {
-              setSelectedState(value);
-              setSelectedLga("");
-            }}
+            onChange={chooseState}
             invalid={Boolean(error?.state)}
             className="min-h-11 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-black"
           />
         ) : (
           <select
+            id={stateId}
             value={selectedState}
-            onChange={(e) => {
-              setSelectedState(e.target.value);
-              setSelectedLga("");
-            }}
+            onChange={(e) => chooseState(e.target.value)}
+            aria-invalid={Boolean(error?.state) || undefined}
             className={`border rounded-md p-2 text-black ${
               error?.state ? "border-red-500" : "border-gray-300"
             }`}
           >
             <option value="">Select State</option>
-            {states.map((item, index) => (
-              <option key={`${item}-${index}`} value={item}>
+            {states.map((item) => (
+              <option key={item} value={item}>
                 {item}
               </option>
             ))}
@@ -110,15 +91,15 @@ const LocationSelect: React.FC<Props> = ({ onChange, error, state, lga, mobileFr
 
       {/* LGA Select */}
       <div className="flex flex-col">
-        <label htmlFor={mobileFriendly ? "location-lga" : undefined} className="text-xs sm:text-sm   text-[#323338]">
+        <label htmlFor={lgaId} className="text-xs sm:text-sm   text-[#323338]">
           Select LGA
         </label>
         {mobileFriendly ? (
           <DropdownSelect
-            id="location-lga"
+            id={lgaId}
             value={selectedLga}
             options={lgas}
-            placeholder="Select LGA"
+            placeholder={selectedState ? "Select LGA" : "Select a state first"}
             onChange={setSelectedLga}
             disabled={!selectedState}
             invalid={Boolean(error?.lga)}
@@ -126,16 +107,18 @@ const LocationSelect: React.FC<Props> = ({ onChange, error, state, lga, mobileFr
           />
         ) : (
           <select
+            id={lgaId}
             value={selectedLga}
             onChange={(e) => setSelectedLga(e.target.value)}
             disabled={!selectedState}
+            aria-invalid={Boolean(error?.lga) || undefined}
             className={`border rounded-md p-2 text-black ${
               error?.lga ? "border-red-500" : "border-gray-300"
             }`}
           >
-            <option value="">Select LGA</option>
-            {lgas.map((item, index) => (
-              <option key={`${item}-${index}`} value={item}>
+            <option value="">{selectedState ? "Select LGA" : "Select a state first"}</option>
+            {lgas.map((item) => (
+              <option key={item} value={item}>
                 {item}
               </option>
             ))}

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { SignupConsent } from "../../components/site/SignupConsent";
 import type { BasicNatigationProps, organizationType } from "../../interface/interfaces";
 import Input from "../../components/form/Input";
 import { Button } from "../../components/ReuseableComponents";
@@ -306,6 +307,7 @@ export const OrganizationSignup: React.FC<BasicNatigationProps> = ({ onToSignIn 
                   <GoogleIcon />
                   Continue With Google
                 </Button>
+                <SignupConsent />
               </div>
             </form>
           </> 

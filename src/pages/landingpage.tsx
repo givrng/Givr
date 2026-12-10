@@ -4,6 +4,7 @@ import { BulletIcon, DigitalCertificate, FileXIcon, GreenCheck, LockIcon, Search
 import { Button, FeatureCard, PlatformCategory } from '../components/ReuseableComponents';
 import type { FeatureCardProps, BasicNatigationProps } from '../interface/interfaces';
 import { GenericHeader } from '../components/Volunteer/landingHeader';
+import { SiteFooter } from '../components/site/SiteFooter';
 
 // --- Section Components ---
 
@@ -263,51 +264,6 @@ const CTASection: React.FC<BasicNatigationProps> = ({ onToOrgSignUp, onToVolunte
   </section>
 );
 
-// --- Footer ---
-
-const Footer: React.FC = () => (
-  <footer className="bg-[#1C212A] pt-8 pb-8 text-white ">
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ">
-      <hr className="border-gray-400 my-8" />
-      {/* Footer Content Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-12 pb-10 ">
-        {/* Column 1: Givr Info */}
-        <div className="col-span-2 md:col-span-1">
-          <h4 className="text-lg font-bold mb-4 text-white">Givr</h4>
-          <p className="text-sm text-gray-400 leading-relaxed">
-            Making volunteering in Nigeria trusted, transparent, and rewarding.
-          </p>
-        </div>
-
-        {/* Column 2: Platform Links */}
-        <div>
-          <h4 className="text-lg font-bold mb-4 text-white">Platform</h4>
-          <ul className="space-y-3">
-            <li><a href="#opportunities" className="text-sm text-gray-400 hover:text-[#1877F2] transition">Opportunities</a></li>
-            <li><a href="#organizations" className="text-sm text-gray-400 hover:text-[#1877F2] transition">Organizations</a></li>
-          </ul>
-        </div>
-
-        {/* Column 3: Support Links */}
-        <div>
-          <h4 className="text-lg font-bold mb-4 text-white">Support</h4>
-          <ul className="space-y-3">
-            <li><a href="#about" className="text-sm text-gray-400 hover:text-[#1877F2] transition">About Us</a></li>
-            <li><a href="#help" className="text-sm text-gray-400 hover:text-[#1877F2] transition">Help Center</a></li>
-            <li><a href="#contact" className="text-sm text-gray-400 hover:text-[#1877F2] transition">Contact</a></li>
-          </ul>
-        </div>
-      </div>
-      <hr className="border-gray-400 my-8" />
-
-      {/* Copyright */}
-      <div className="text-center text-xs text-[#676879]">
-        &copy; {new Date().getFullYear()} Givr.ng. All rights reserved. Built for Nigerian communities.
-      </div>
-    </div>
-  </footer>
-);
-
 // --- Main Application Component ---
 
 export default function LandingPage(navigation: BasicNatigationProps) {
@@ -320,7 +276,7 @@ export default function LandingPage(navigation: BasicNatigationProps) {
         <MoreInfoSection onToOrgSignUp={navigation.onToOrgSignUp} onToVolunteerSignUp={navigation.onToVolunteerSignUp} />
         <CredibilitySection />
         <CTASection onToOrgSignUp={navigation.onToOrgSignUp} onToVolunteerSignUp={navigation.onToVolunteerSignUp} />
-        <Footer />
+        <SiteFooter />
       </main>
     </div>
   );
