@@ -12,6 +12,7 @@ import {
   type DateParts, type EducationLevel, type EmploymentLevel, type Gender,
 } from "../../utils/verificationProfile";
 import { DateOfBirthField, EducationField, EmploymentField, GenderField } from "./VerificationAboutYou";
+import { ProfilePictureField } from "./ProfilePictureField";
 
 type IdentityVerificationFormProps = {
   profile: ProfileProps;
@@ -24,13 +25,17 @@ type AboutYou = {
   gender?: Gender;
   educationLevel?: EducationLevel;
   employmentLevel?: EmploymentLevel;
+  /** The public profile picture (sent as profileUrl). Separate from the passport photo (photoUrl → individualLogo) */
+  profilePhotoUrl: string;
 };
 type FormState = IdentityDetails & AboutYou;
-type FormErrors = IdentityDetailsErrors & { consent?: string; dateOfBirth?: string; gender?: string; educationLevel?: string; employmentLevel?: string };
+type FormErrors = IdentityDetailsErrors & { consent?: string; dateOfBirth?: string; gender?: string; educationLevel?: string; employmentLevel?: string; profilePhotoUrl?: string };
 
 const NAME_PATTERN = /^[A-Za-z][A-Za-z' -]{0,49}$/;
-// Survives a refresh. The ID number and date of birth are left out: they're the sensitive part and quick to retype
-const DRAFT_KEY = "individual_verification_draft";
+// Survives a refresh. The ID number and date of birth are left out: they're the sensitive part and quick to retype.
+// v2: in v1 "photoUrl" could hold the profile picture; it now only ever holds the passport photo
+const DRAFT_KEY = "individual_verification_draft_v2";
+const isUploadedPhoto = (url: unknown): url is string => typeof url === "string" && url.startsWith("https://res.cloudinary.com/");
 
 const validate = (form: FormState, consent: boolean): FormErrors => {
   const errors: FormErrors = {};
@@ -46,7 +51,8 @@ const validate = (form: FormState, consent: boolean): FormErrors => {
   if (!form.gender) errors.gender = "Choose your gender as shown on your ID.";
   if (!form.educationLevel) errors.educationLevel = "Choose your highest level of education.";
   if (!form.employmentLevel) errors.employmentLevel = "Choose your employment status.";
-  if (!form.photoUrl) errors.photoUrl = "Add a clear, recent photo of your face.";
+  if (!form.profilePhotoUrl) errors.profilePhotoUrl = "Add a profile picture.";
+  if (!form.photoUrl) errors.photoUrl = "Add a clear passport photograph of yourself.";
   if (!consent) errors.consent = "Please confirm before continuing.";
   return errors;
 };
@@ -55,14 +61,15 @@ const readDraft = (): Partial<FormState> => {
   try {
     const raw = sessionStorage.getItem(DRAFT_KEY);
     if (!raw) return {};
-    const { idType, firstname, middleName, lastname, photoUrl, gender, educationLevel, employmentLevel } = JSON.parse(raw) as Partial<FormState>;
+    const { idType, firstname, middleName, lastname, photoUrl, profilePhotoUrl, gender, educationLevel, employmentLevel } = JSON.parse(raw) as Partial<FormState>;
     // Drop anything unexpected, including ID types the backend no longer accepts
     return {
       ...(idType && (ID_TYPES as readonly string[]).includes(idType) ? { idType } : {}),
       ...(typeof firstname === "string" ? { firstname } : {}),
       ...(typeof middleName === "string" ? { middleName } : {}),
       ...(typeof lastname === "string" ? { lastname } : {}),
-      ...(typeof photoUrl === "string" && photoUrl.startsWith("https://res.cloudinary.com/") ? { photoUrl } : {}),
+      ...(isUploadedPhoto(photoUrl) ? { photoUrl } : {}),
+      ...(isUploadedPhoto(profilePhotoUrl) ? { profilePhotoUrl } : {}),
       ...(isGender(gender) ? { gender } : {}),
       ...(isEducationLevel(educationLevel) ? { educationLevel } : {}),
       ...(isEmploymentLevel(employmentLevel) ? { employmentLevel } : {}),
@@ -80,7 +87,8 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
   const { API } = useAuthFetch("volunteer");
   const { confirmAsk, ConfirmDialog } = useConfirmAsk({ isOrg: false });
 
-  // Their current profile picture, if it's a real photo we can load: verification replaces it anyway
+  // Their current profile picture, if it's a real photo we can load. Sent back unchanged unless they pick
+  // another, because the backend saves profileUrl as the profile picture on every verification
   const currentPhoto = usableImageUrl(profile.profileUrl) ?? "";
   const [form, setForm] = useState<FormState>(() => ({
     idType: "NIN",
@@ -89,7 +97,9 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
     firstname: profile.firstname ?? "",
     middleName: profile.middleName ?? "",
     lastname: profile.lastname ?? "",
-    photoUrl: currentPhoto,
+    // The passport photo is never pre-filled: it's for the admin review only
+    photoUrl: "",
+    profilePhotoUrl: currentPhoto,
     dateOfBirth: EMPTY_DATE,
     ...readDraft(),
   }));
@@ -147,9 +157,9 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
         gender: form.gender,
         educationLevel: form.educationLevel,
         employmentLevel: form.employmentLevel,
-        // One photo for both: profileUrl is required and becomes their profile picture straight away;
-        // individualLogo (optional) is what the admin verification review shows
-        profileUrl: form.photoUrl,
+        // Two different photos. profileUrl is saved as the public profile picture straight away;
+        // individualLogo is the passport photo, seen only in the admin verification review
+        profileUrl: form.profilePhotoUrl,
         individualLogo: form.photoUrl,
         // Required: Paystack returns the person here after paying
         callbackUrl: verificationCallbackUrl("volunteer"),
@@ -206,12 +216,19 @@ export const IdentityVerificationForm = ({ profile, onClose }: IdentityVerificat
                 <EmploymentField value={form.employmentLevel} onChange={(employmentLevel) => handleChange({ employmentLevel })} error={errors.employmentLevel} disabled={isSubmitting} />
               </div>
             ),
+          }, {
+            title: "Profile picture",
+            hint: "Shown on your Givr profile. This is separate from your passport photograph below.",
+            content: (
+              <ProfilePictureField value={form.profilePhotoUrl} current={currentPhoto} onChange={(profilePhotoUrl) => handleChange({ profilePhotoUrl })}
+                error={errors.profilePhotoUrl} disabled={isSubmitting} />
+            ),
           }]}
-          photoTitle="Your photo"
-          photoPurpose="AVATAR"
-          photoButtonText="Upload a photo of yourself"
-          photoHint="A clear, recent photo of your face, like a passport photo. It also becomes your Givr profile picture."
-          photoBadge={currentPhoto && form.photoUrl === currentPhoto ? "Your current profile photo" : "Uploaded"}
+          photoTitle="Passport photograph"
+          photoPurpose="ID_PHOTO"
+          photoButtonText="Upload a passport photograph"
+          photoHint="A clear passport photograph of you. Only the Givr team reviewing your verification sees it. It's never shown on your profile or initiatives."
+          photoBadge="Uploaded"
           footerNote="Secure encryption. Your ID number is only used to verify your identity."
           disabled={isSubmitting}
           value={form}
