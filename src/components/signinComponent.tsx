@@ -6,7 +6,6 @@ import { GoogleIcon, LoadingEffect } from "./icons";
 import { Link, useSearchParams } from "react-router-dom";
 import useAuthFetch from "./hooks/useAuthFetch";
 import { useVerifyAuth } from "./Auth/AuthContext";
-import { NEXT_PARAM, otherRoleSignInPath } from "../utils/safeRedirect";
 
 const SignInForm: React.FC<SignInFormProps> = ({ toSignUp, onSignInAttempt, toForgotPassword, isOrganization, onSignInWithGoogle, redirect}) => {
     const [email, setEmail] = useState('');
@@ -14,24 +13,18 @@ const SignInForm: React.FC<SignInFormProps> = ({ toSignUp, onSignInAttempt, toFo
     const [rememberMe, setRememberMe] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
-    // Wrong password on this page may just mean the account is the other type (individual vs organization)
-    const [suggestOtherRole, setSuggestOtherRole] = useState(false);
 
     const [requestParams] = useSearchParams()
-    const otherRolePath = otherRoleSignInPath(isOrganization ? "organization" : "volunteer", requestParams.get(NEXT_PARAM))
-    const otherRoleName = isOrganization ? "an individual" : "an organization"
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
-        setSuggestOtherRole(false);
         setIsLoading(true);
         const status = await onSignInAttempt(email, password)
         
         switch(status){
             case 401:
                 setError("The email or password you entered is incorrect. Please check and try again.")
-                setSuggestOtherRole(true)
                 break
             case 403:
                 setError("Your account has been temporarily locked due to too many failed attempts. Please try again later or reset your password.")
@@ -62,23 +55,11 @@ const SignInForm: React.FC<SignInFormProps> = ({ toSignUp, onSignInAttempt, toFo
             <div className="mb-8">
                 <h1 className="text-4xl font-extrabold text-gray-900 mb-2">Welcome Back!</h1>
                 <p className="text-gray-600">We're glad to have you back, let's look up some projects you can contribute to.</p>
-                <p className="mt-3 text-sm text-gray-600">
-                    {isOrganization ? "Signing in as an individual?" : "Signing in for an organization?"}{" "}
-                    <Link to={otherRolePath} className={`font-semibold hover:underline ${isOrganization ? "text-[#1877F2]" : "text-[#34A853]"}`}>
-                        {isOrganization ? "Use the individual sign-in" : "Use the organization sign-in"}
-                    </Link>
-                </p>
             </div>
 
             {error && (
                 <div className="p-3 mb-4 text-sm text-red-700 bg-red-100 rounded-lg" role="alert">
                     {error}
-                    {suggestOtherRole && (
-                        <p className="mt-2 text-gray-800">
-                            Is this {otherRoleName} account?{" "}
-                            <Link to={otherRolePath} className="font-semibold underline">Sign in as {otherRoleName} instead</Link>
-                        </p>
-                    )}
                 </div>
             )}
 

@@ -31,21 +31,3 @@ export const NEXT_PREFIXES: Record<"volunteer" | "organization", string[]> = {
   volunteer: ["/volunteer", "/individual"],
   organization: ["/organization"],
 };
-
-/** Pages both roles have, under /volunteer/… and /organization/… (e.g. the payment return page) */
-export const SHARED_ROLE_PATHS = ["/verification/complete"];
-
-/**
- * The other role's sign-in page, for someone on the wrong one (e.g. an individual sent to the organization
- * sign-in after paying). A return path to a page both roles have is carried over to the other role's copy.
- */
-export function otherRoleSignInPath(current: "volunteer" | "organization", rawNext: string | null): string {
-  const other = current === "volunteer" ? "organization" : "volunteer";
-  const next = getSafeNextPath(rawNext, NEXT_PREFIXES[current]);
-  if (next) {
-    const url = new URL(next, window.location.origin);
-    const subPath = url.pathname.replace(/^\/[^/]+/, "");
-    if (SHARED_ROLE_PATHS.includes(subPath)) return signInPathFor(other, `/${other}${subPath}${url.search}`);
-  }
-  return `/signin/${other}`;
-}
