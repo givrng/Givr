@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import axios from "axios";
 import useAuthFetch, { SESSION_EXPIRED_EVENT } from "../hooks/useAuthFetch";
 import type { UserTypes } from "../../interface/interfaces";
 
@@ -6,6 +7,8 @@ export type AuthenticatedContextType= {
     isAuthenticated: boolean;
     verify:(user:UserTypes)=>Promise<void>;
     authChecked:boolean;
+    /** The session check failed for a reason other than "not signed in" (server error, network). Not a sign-out */
+    authError:boolean;
     logout:()=>void;
     signin: ()=>void;
     currentUser: AuthDetails|null;
@@ -24,6 +27,7 @@ export const AuthenticatedFlagProvider: React.FC<{children:React.ReactNode}> = (
     let currentUser = authUser.current
     const [isAuthenticated, setIsAuthenicated] = useState<boolean>(false);
     const [authChecked, setAuthChecked] = useState<boolean>(false);
+    const [authError, setAuthError] = useState<boolean>(false);
 
     const {API} = useAuthFetch("")
 
@@ -31,6 +35,7 @@ export const AuthenticatedFlagProvider: React.FC<{children:React.ReactNode}> = (
     useEffect(()=>{
         const onExpired = ()=>{
             authUser.current = null
+            setAuthError(false)
             setIsAuthenicated(false)
         }
         window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
@@ -42,9 +47,14 @@ export const AuthenticatedFlagProvider: React.FC<{children:React.ReactNode}> = (
             let response = await API().get(`${user}/me/details`)
             let authDetails = response.data as AuthDetails;
             setCurrentUser(authDetails)
+            setAuthError(false)
             setIsAuthenicated(true)
-        }catch{
+        }catch(error){
             setIsAuthenicated(false)
+            // Only 401/403 (after the refresh retry) mean "not signed in". A 5xx or a network failure used to be
+            // treated the same, which sent signed-in people back to sign-in in a loop they couldn't get out of.
+            const status = axios.isAxiosError(error) ? error.response?.status : undefined
+            setAuthError(status !== 401 && status !== 403)
         }finally{
             setAuthChecked(true)
         }
@@ -63,7 +73,7 @@ export const AuthenticatedFlagProvider: React.FC<{children:React.ReactNode}> = (
     }
     
 
-    return <AuthContext.Provider value={{isAuthenticated, logout, signin, verify, authChecked, currentUser, setCurrentUser}}>
+    return <AuthContext.Provider value={{isAuthenticated, logout, signin, verify, authChecked, authError, currentUser, setCurrentUser}}>
         {children}
     </AuthContext.Provider>
 }
